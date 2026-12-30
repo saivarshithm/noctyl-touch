@@ -5,19 +5,23 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Windows platform adapter for Noctyl Touch (input/actions integration)"
+description = "Windows platform adapter for Noctyl Touch (Raw Input/HID, hotkey, actions)"
 
 [dependencies]
 noctyl_core = { path = "../core" }
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Foundation",
+  "Win32_Devices_HumanInterfaceDevice",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
   "Win32_UI_Input",
   "Win32_UI_Input_KeyboardAndMouse",
-  "Win32_UI_WindowsAndMessaging"
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_Graphics_Gdi"
 ] }

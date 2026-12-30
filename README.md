@@ -3,7 +3,7 @@
 **Noctyl Touch** is a free, no-subscription, pro-grade **Windows touchpad control utility** (Mac/Linux planned).  
 It turns a precision touchpad into a fast control surface (edge sliders, tap zones, corners, draw gestures) while an activation key is held — then returns to normal touchpad behavior on release.
 
-> Status: **Phase 0 foundation started** (repo structure, design/architecture plan, core schema, API draft, UI/website scaffolds).  
+> Status: **Phase 1 in progress** — Phase 0 foundation complete; Rust gesture engine + Windows Precision Touchpad Raw Input/HID adapter implemented (Agents A & B), desktop Tauri wiring next.  
 > This repo is public for transparency and collaboration. The product is being built in the open.
 
 ## Why this repo exists
@@ -153,7 +153,7 @@ Build tracks are documented in `docs/build/` so product planning and release ope
 
 ## Roadmap
 - [x] Phase 0: Foundation (repo, naming, design system, architecture/API plan)
-- [ ] Phase 1: Windows MVP engine (edge sliders + top zones + action executor)
+- [ ] Phase 1: Windows MVP engine (core engine + HID input done; Tauri wiring/settings/HUD pending)
 - [ ] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
 - [ ] Phase 3: Installer/release pipeline + website publish
 - [ ] Phase 4: macOS backend

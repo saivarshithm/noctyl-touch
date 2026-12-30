@@ -1,8 +1,15 @@
-//! Windows platform adapter (Phase 0 scaffold).
+//! Windows platform adapter for Noctyl Touch.
 //!
-//! Real Precision Touchpad / Raw Input integration will be implemented in Phase 1.
+//! - Precision Touchpad Raw Input HID listener (event-driven, no polling)
+//! - Right Ctrl hold-to-activate keyboard hook
+//! - Windows SendInput action execution
 
-use noctyl_core::AppConfig;
+pub mod actions;
+pub mod hid_report;
+#[cfg(windows)]
+pub mod raw_input;
+
+use noctyl_core::{AppConfig, EngineEvent, Profile};
 
 #[derive(Debug, Clone)]
 pub struct DeviceStatus {
@@ -11,13 +18,32 @@ pub struct DeviceStatus {
     pub notes: String,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct RuntimeOptions {
+    pub profile: Option<Profile>,
+    pub config: Option<AppConfig>,
+}
+
+#[cfg(windows)]
 pub fn probe_device() -> DeviceStatus {
-    // Placeholder for Phase 0. Phase 1 will use Windows Raw Input / HID.
+    raw_input::win::probe_device()
+}
+
+#[cfg(not(windows))]
+pub fn probe_device() -> DeviceStatus {
     DeviceStatus {
-        supported: cfg!(windows),
-        name: "Precision Touchpad (probe pending)".to_string(),
-        notes: "Phase 0 scaffold: Windows input hook not implemented yet.".to_string(),
+        supported: false,
+        name: "Windows only".into(),
+        notes: "This adapter only runs on Windows.".into(),
     }
+}
+
+#[cfg(windows)]
+pub fn start_runtime(
+    options: RuntimeOptions,
+    event_tx: Option<std::sync::mpsc::Sender<EngineEvent>>,
+) -> std::io::Result<raw_input::win::RuntimeHandle> {
+    raw_input::win::start_runtime(options, event_tx)
 }
 
 pub fn default_runtime_config() -> AppConfig {

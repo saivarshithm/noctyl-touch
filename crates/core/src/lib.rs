@@ -1,11 +1,15 @@
 pub mod actions;
 pub mod config;
+pub mod engine;
 pub mod gestures;
+pub mod input;
 pub mod profile;
 
 pub use actions::{Action, ActionType};
 pub use config::AppConfig;
-pub use gestures::{Binding, Edge, GestureKind, TouchPoint, Trigger};
+pub use engine::{EngineConfig, EngineEvent, EngineMode, GestureEngine};
+pub use gestures::{Binding, Corner, Edge, GestureKind, TouchPoint, Trigger};
+pub use input::{ContactPhase, TouchContact, TouchFrame};
 pub use profile::Profile;
 
 pub const APP_NAME: &str = "Noctyl Touch";

@@ -1,0 +1,6 @@
+{
+  "identifier": "desktop-events",
+  "description": "Allow the dashboard and HUD to subscribe to native events.",
+  "windows": ["main", "hud"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

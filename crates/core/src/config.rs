@@ -12,6 +12,8 @@ pub struct AppConfig {
     pub privacy: PrivacyConfig,
     #[serde(default)]
     pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub active_profile_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -67,6 +69,7 @@ impl Default for AppConfig {
                 local_api_enabled: false,
                 local_api_bind: "127.0.0.1:47831".to_string(),
             },
+            active_profile_id: "global-default".into(),
             profiles: vec![Profile::global_default()],
         }
     }

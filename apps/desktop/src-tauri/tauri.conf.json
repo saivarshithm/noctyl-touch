@@ -31,6 +31,8 @@
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
+        "focusable": false,
+        "focus": false,
         "skipTaskbar": true,
         "visible": false,
         "backgroundColor": "#00000000"

@@ -52,7 +52,7 @@ mod win {
         }
     }
 
-    fn tap(vk: VIRTUAL_KEY) {
+    fn tap(vk: VIRTUAL_KEY) -> bool {
         let down = INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_0 {
@@ -77,17 +77,16 @@ mod win {
                 },
             },
         };
-        unsafe { SendInput(&[down, up], std::mem::size_of::<INPUT>() as i32); }
+        unsafe { SendInput(&[down, up], std::mem::size_of::<INPUT>() as i32) == 2 }
     }
 
     /// Send a '+' separated key combo (e.g. `WIN+SHIFT+S`).
     pub fn send_combo(combo: &str) -> bool {
-        let keys: Vec<VIRTUAL_KEY> = combo
+        let Some(keys) = combo
             .split('+')
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .filter_map(vk_from_name)
-            .collect();
+            .map(vk_from_name)
+            .collect::<Option<Vec<_>>>() else { return false; };
         if keys.is_empty() {
             return false;
         }
@@ -121,14 +120,12 @@ mod win {
                 },
             });
         }
-        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) > 0 }
+        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize == inputs.len() }
     }
 
-    pub fn adjust_volume(steps: i32) {
+    pub fn adjust_volume(steps: i32) -> bool {
         let vk = if steps >= 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN };
-        for _ in 0..steps.abs().clamp(1, 4) {
-            tap(vk);
-        }
+        (0..steps.abs().clamp(1, 4)).all(|_| tap(vk))
     }
 
     pub fn execute_action(action: &Action, _slide_delta: Option<f32>) -> bool {
@@ -142,8 +139,7 @@ mod win {
                     return send_combo(target);
                 }
                 if let Some(vk) = vk_from_name(target) {
-                    tap(vk);
-                    return true;
+                    return tap(vk);
                 }
                 false
             }
@@ -165,6 +161,33 @@ mod win {
         }
     }
 
+    fn adjust_brightness(delta: f32) -> bool {
+        use windows::Win32::Devices::Display::*;
+        use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTOPRIMARY};
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        unsafe {
+            let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
+            let mut count = 0;
+            if GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, &mut count).is_err() || count == 0 {
+                return false;
+            }
+            let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+            if GetPhysicalMonitorsFromHMONITOR(monitor, &mut monitors).is_err() { return false; }
+            let mut changed = false;
+            for item in &monitors {
+                let handle = item.hPhysicalMonitor;
+                let (mut low, mut current, mut high) = (0, 0, 0);
+                if GetMonitorBrightness(handle, &mut low, &mut current, &mut high) != 0 && high > low {
+                    let next = (current as f64 + f64::from(delta) * f64::from(high-low))
+                        .round().clamp(low as f64, high as f64) as u32;
+                    changed |= next != current && SetMonitorBrightness(handle, next) != 0;
+                }
+            }
+            let _ = DestroyPhysicalMonitors(&monitors);
+            changed
+        }
+    }
+
     /// Map core action IDs to OS execution (MVP special cases).
     pub fn execute_core_action(action_id: &str, slide_delta: Option<f32>) -> bool {
         match action_id {
@@ -173,15 +196,14 @@ mod win {
                     // `delta` is incremental per HID frame; scale to smooth volume steps.
                     let steps = (delta.abs() * 60.0).round() as i32;
                     if steps > 0 {
-                        adjust_volume(if delta >= 0.0 { steps } else { -steps });
+                        return adjust_volume(if delta >= 0.0 { steps } else { -steps });
                     }
-                    return true;
+                    return false;
                 }
                 false
             }
             "system.brightness" => {
-                // Brightness requires display-driver/DDC integration; safe no-op for MVP.
-                false
+                slide_delta.is_some_and(adjust_brightness)
             }
             _ => {
                 let combo = match action_id {

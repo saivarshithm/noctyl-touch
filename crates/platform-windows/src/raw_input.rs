@@ -12,16 +12,13 @@ pub mod win {
     use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 
     use noctyl_core::input::TouchFrame;
-    use noctyl_core::{EngineEvent, GestureEngine, Profile};
-    use windows::Win32::Devices::HumanInterfaceDevice::{
-        HIDP_CAPS, HidD_FreePreparsedData, HidP_GetCaps, PHIDP_PREPARSED_DATA,
-    };
-    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, NTSTATUS, WPARAM};
+    use noctyl_core::{EngineEvent, EngineMode, GestureEngine, Profile};
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Input::{
-        GetRawInputData, GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUT, RAWINPUTDEVICE,
-        RAWINPUTDEVICELIST, RAWINPUTHEADER, RIDI_PREPARSEDDATA, RID_INPUT, RIDEV_INPUTSINK,
+        GetRawInputData, GetRawInputDeviceList, RAWINPUT, RAWINPUTDEVICE,
+        RAWINPUTDEVICELIST, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
         RIM_TYPEHID, RegisterRawInputDevices,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -36,7 +33,7 @@ pub mod win {
     use windows::core::PCWSTR;
 
     use crate::actions::execute_core_action;
-    use crate::hid_report::{parse_ptp_report, HidGeometry};
+    use crate::ptp_device::{Report, Touchpad};
     use crate::{DeviceStatus, RuntimeOptions};
 
     const HID_USAGE_PAGE_DIGITIZER: u16 = 0x000D;
@@ -47,6 +44,7 @@ pub mod win {
     pub enum RuntimeCommand {
         SetEnabled(bool),
         SetProfile(Profile),
+        SetContext { selected: Profile, profiles: Vec<Profile>, preview: bool, generation: u64 },
         SetActivationKey(String),
         Stop,
     }
@@ -74,6 +72,9 @@ pub mod win {
     unsafe extern "system" fn keyboard_hook(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if ncode as u32 == HC_ACTION {
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+            if info.flags.contains(windows::Win32::UI::WindowsAndMessaging::LLKHF_INJECTED) {
+                return unsafe { CallNextHookEx(None, ncode, wparam, lparam) };
+            }
             let matches = HOOK_STATE.with(|cell| {
                 cell.borrow().as_ref().map(|s| {
                     s.enabled.load(Ordering::Relaxed)
@@ -81,8 +82,7 @@ pub mod win {
                 }).unwrap_or(false)
             });
             if matches {
-                // LLKHF_UP = 0x01; holding the activation key arms gestures.
-                set_armed(info.flags.0 & 0x01 == 0);
+                set_armed(!info.flags.contains(windows::Win32::UI::WindowsAndMessaging::LLKHF_UP));
             }
         }
         unsafe { CallNextHookEx(None, ncode, wparam, lparam) }
@@ -112,10 +112,8 @@ pub mod win {
     ) -> LRESULT {
         match msg {
             WM_INPUT => {
-                if let Some(frame) = read_raw_input(lparam) {
-                    on_touch_frame(frame);
-                }
-                LRESULT(0)
+                read_raw_input(lparam);
+                unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WM_NOCTYL_COMMAND => {
                 drain_commands();
@@ -154,7 +152,22 @@ pub mod win {
                     RUNTIME.with(|cell| {
                         let mut state = cell.borrow_mut();
                         if let Some(rt) = state.as_mut() {
+                            rt.selected = profile.clone();
+                            rt.foreground = None;
                             rt.engine.set_profile(profile);
+                        }
+                    });
+                }
+                RuntimeCommand::SetContext { selected, profiles, preview, generation } => {
+                    RUNTIME.with(|cell| {
+                        if let Some(rt) = cell.borrow_mut().as_mut() {
+                            rt.selected = selected.clone();
+                            rt.profiles = profiles;
+                            rt.preview = preview;
+                            rt.generation = generation;
+                            emit(rt, EngineEvent::ProfileChanged { profile_id: selected.id.clone() });
+                            rt.foreground = None;
+                            rt.engine.set_profile(selected);
                         }
                     });
                 }
@@ -171,15 +184,15 @@ pub mod win {
         }
     }
 
-    fn read_raw_input(lparam: LPARAM) -> Option<TouchFrame> {
+    fn read_raw_input(lparam: LPARAM) {
         let hraw = windows::Win32::UI::Input::HRAWINPUT(lparam.0 as *mut std::ffi::c_void);
         let mut size = 0u32;
         let header_size = std::mem::size_of::<RAWINPUTHEADER>() as u32;
         let res = unsafe { GetRawInputData(hraw, RID_INPUT, None, &mut size, header_size) };
         if res != 0 || size == 0 || size > 64 * 1024 {
-            return None;
+            return;
         }
-        let mut buf = vec![0u8; size as usize];
+        let mut buf = vec![0usize; (size as usize).div_ceil(size_of::<usize>())];
         let written = unsafe {
             GetRawInputData(
                 hraw,
@@ -189,54 +202,98 @@ pub mod win {
                 header_size,
             )
         };
-        if written != size || (size as usize) < std::mem::size_of::<RAWINPUT>() {
-            return None;
+        if written == u32::MAX || written != size || (size as usize) < std::mem::size_of::<RAWINPUT>() {
+            return;
         }
         let raw = unsafe { &*(buf.as_ptr() as *const RAWINPUT) };
         if raw.header.dwType != RIM_TYPEHID.0 {
-            return None;
+            return;
         }
         let hid = unsafe { &raw.data.hid };
-        let byte_len = (hid.dwSizeHid as usize) * (hid.dwCount as usize);
+        let Some(byte_len) = (hid.dwSizeHid as usize).checked_mul(hid.dwCount as usize) else { return; };
         let base = buf.as_ptr() as usize;
         let hid_start = unsafe {
             std::ptr::addr_of!((*buf.as_ptr().cast::<RAWINPUT>()).data.hid.bRawData) as usize - base
         };
-        if byte_len == 0 || hid_start + byte_len > buf.len() {
-            return None;
+        if byte_len == 0 || byte_len > (written as usize).saturating_sub(hid_start) {
+            return;
         }
-        let report = &buf[hid_start..hid_start + byte_len];
-        let t_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        parse_ptp_report(report, t_ms, HidGeometry::default()).ok()
+        let handle = raw.header.hDevice;
+        let stride = hid.dwSizeHid as usize;
+        let reports = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>().add(hid_start), byte_len) };
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let t = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64;
+        DESCRIPTOR.with(|slot| {
+            let mut cache = slot.borrow_mut();
+            if cache.as_ref().is_none_or(|(id,_)| *id != handle) {
+                *cache = Touchpad::load(handle).map(|device| (handle, device));
+            }
+            let Some((_, device)) = cache.as_ref() else { return; };
+            for report in reports.chunks_exact_mut(stride) {
+                match device.decode(report, t) {
+                    Some(Report::Frame(frame)) => on_touch_frame(frame),
+                    Some(Report::Cancel) => RUNTIME.with(|r| {
+                        if let Some(rt) = r.borrow_mut().as_mut() { rt.engine.cancel_contact(); }
+                    }),
+                    None => {}
+                }
+            }
+        });
+    }
+
+    thread_local! {
+        static DESCRIPTOR: RefCell<Option<(windows::Win32::Foundation::HANDLE, Touchpad)>> = const { RefCell::new(None) };
     }
 
     fn on_touch_frame(frame: TouchFrame) {
         RUNTIME.with(|cell| {
             let mut state = cell.borrow_mut();
             let Some(rt) = state.as_mut() else { return; };
-            let events = rt.engine.process_frame(&frame);
-            for event in events {
-                match &event {
-                    EngineEvent::EdgeSlide {
-                        action_id, delta, ..
-                    } => {
-                        execute_core_action(action_id, Some(*delta));
-                    }
-                    EngineEvent::Tap { action_id, .. }
-                    | EngineEvent::DrawRecognized { action_id, .. } => {
-                        execute_core_action(action_id, None);
-                    }
-                    _ => {}
+            if rt.engine.mode() != EngineMode::Armed { return; }
+            if !rt.preview && rt.profiles.iter().any(|p| p.enabled && !p.app_matchers.is_empty()) {
+                let foreground = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+                if rt.foreground != Some(foreground) {
+                    rt.foreground = Some(foreground);
+                    let name = foreground_process(foreground).unwrap_or_default();
+                    let profile = Profile::for_application(&rt.profiles, &rt.selected, &name);
+                    emit(rt, EngineEvent::ProfileChanged { profile_id: profile.id.clone() });
+                    rt.engine.set_profile(profile);
                 }
-                emit(rt, event);
+            }
+            for event in rt.engine.process_frame(&frame) {
+                emit(rt, event.clone());
+                if !rt.preview {
+                    let _ = rt.actions.try_send((rt.generation, event));
+                }
             }
         });
     }
 
+    fn foreground_process(hwnd: HWND) -> Option<String> {
+        use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
+            PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+        unsafe {
+            let mut pid = 0;
+            windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut path = vec![0u16; 32768];
+            let mut size = path.len() as u32;
+            let result = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32,
+                windows::core::PWSTR(path.as_mut_ptr()), &mut size);
+            let _ = windows::Win32::Foundation::CloseHandle(process);
+            result.ok()?;
+            std::path::Path::new(&String::from_utf16_lossy(&path[..size as usize]))
+                .file_name().map(|s| s.to_string_lossy().into_owned())
+        }
+    }
+
     struct RuntimeState {
+        selected: Profile,
+        profiles: Vec<Profile>,
+        foreground: Option<HWND>,
+        preview: bool,
+        actions: mpsc::SyncSender<(u64, EngineEvent)>,
+        generation: u64,
         engine: GestureEngine,
         event_tx: Option<mpsc::Sender<EngineEvent>>,
         commands: Arc<Mutex<VecDeque<RuntimeCommand>>>,
@@ -248,12 +305,19 @@ pub mod win {
     /// Handle to the background input thread. Dropping does not stop the thread;
     /// call `stop()` explicitly.
     pub struct RuntimeHandle {
+        generation: Arc<Mutex<u64>>,
         thread_id: u32,
         commands: Arc<Mutex<VecDeque<RuntimeCommand>>>,
         events: mpsc::Receiver<EngineEvent>,
     }
 
     impl RuntimeHandle {
+        pub fn set_context(&self, selected: Profile, profiles: Vec<Profile>, preview: bool) -> bool {
+            let Ok(mut generation) = self.generation.lock() else { return false; };
+            *generation += 1;
+            self.post(RuntimeCommand::SetContext {selected, profiles, preview, generation: *generation})
+        }
+
         pub fn set_enabled(&self, enabled: bool) -> bool {
             self.post(RuntimeCommand::SetEnabled(enabled))
         }
@@ -288,32 +352,8 @@ pub mod win {
                 let mut devices = vec![RAWINPUTDEVICELIST::default(); count as usize];
                 let read = GetRawInputDeviceList(Some(devices.as_mut_ptr()), &mut count, cb);
                 for dev in devices.iter().take(read as usize) {
-                    let mut size = 0u32;
-                    if GetRawInputDeviceInfoW(Some(dev.hDevice), RIDI_PREPARSEDDATA, None, &mut size) != 0
-                        || size == 0
-                    {
-                        continue;
-                    }
-                    let mut prep = vec![0u8; size as usize];
-                    let copied = GetRawInputDeviceInfoW(
-                        Some(dev.hDevice),
-                        RIDI_PREPARSEDDATA,
-                        Some(prep.as_mut_ptr() as *mut std::ffi::c_void),
-                        &mut size,
-                    );
-                    if copied > 0 {
-                        let pdata = PHIDP_PREPARSED_DATA(prep.as_mut_ptr() as isize);
-                        let mut caps = HIDP_CAPS::default();
-                        if HidP_GetCaps(pdata, &mut caps) == NTSTATUS(0)
-                            && caps.UsagePage == HID_USAGE_PAGE_DIGITIZER
-                            && caps.Usage == HID_USAGE_TOUCH_PAD
-                        {
-                            found.push(format!(
-                                "Precision Touchpad (HID {:04x}:{:04x})",
-                                caps.UsagePage, caps.Usage
-                            ));
-                        }
-                        HidD_FreePreparsedData(pdata);
+                    if Touchpad::load(dev.hDevice).is_some() {
+                        found.push("Windows Precision Touchpad".to_string());
                     }
                 }
             }
@@ -342,6 +382,7 @@ pub mod win {
         let enabled = Arc::new(AtomicBool::new(
             options.config.as_ref().map(|c| c.engine.enabled).unwrap_or(true),
         ));
+        let initial_enabled = enabled.load(Ordering::Relaxed);
         let enabled_hook = enabled.clone();
         let activation_vk = Arc::new(AtomicU16::new(
             activation_vk(
@@ -356,6 +397,27 @@ pub mod win {
         let commands = Arc::new(Mutex::new(VecDeque::<RuntimeCommand>::new()));
         let commands_thread = commands.clone();
         let profile = options.profile.unwrap_or_else(Profile::global_default);
+        let profiles = options.config.map(|config| config.profiles).unwrap_or_default();
+        let events = event_tx.unwrap_or(event_tx_local);
+        let completed = events.clone();
+        let (actions, pending) = mpsc::sync_channel::<(u64, EngineEvent)>(8);
+        let generation = Arc::new(Mutex::new(0u64));
+        let generation_check = generation.clone();
+        std::thread::Builder::new().name("noctyl-actions".into()).spawn(move || {
+            for (queued, event) in pending {
+                let Ok(current) = generation_check.lock() else { break; };
+                if *current != queued { continue; }
+                let ok = match &event {
+                    EngineEvent::EdgeSlide { action_id, delta, .. } => execute_core_action(action_id, Some(*delta)),
+                    EngineEvent::Tap { action_id, .. } | EngineEvent::DrawRecognized { action_id, .. }
+                        => execute_core_action(action_id, None),
+                    _ => false,
+                };
+                if ok {
+                    let _ = completed.send(EngineEvent::ActionFired { gesture: Box::new(event) });
+                }
+            }
+        })?;
 
         std::thread::Builder::new()
             .name("noctyl-windows-input".into())
@@ -424,9 +486,13 @@ pub mod win {
 
                 // Any commands sent before the loop started are drained first.
                 RUNTIME.with(|cell| {
+                    let mut engine = GestureEngine::new(profile.clone(), Profile::sample_actions());
+                    engine.set_enabled(initial_enabled);
                     *cell.borrow_mut() = Some(RuntimeState {
-                        engine: GestureEngine::new(profile, Profile::sample_actions()),
-                        event_tx: event_tx.or(Some(event_tx_local)),
+                        selected: profile.clone(), profiles, foreground: None, preview: false,
+                        generation: 0, actions,
+                        engine,
+                        event_tx: Some(events),
                         commands: commands_thread,
                     });
                 });
@@ -438,6 +504,10 @@ pub mod win {
                     let ret = GetMessageW(&mut msg, None, 0, 0);
                     if ret.0 <= 0 {
                         break;
+                    }
+                    if msg.message == WM_NOCTYL_COMMAND {
+                        drain_commands();
+                        continue;
                     }
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
@@ -453,6 +523,7 @@ pub mod win {
         })??;
 
         Ok(RuntimeHandle {
+            generation,
             thread_id,
             commands,
             events: event_rx,

@@ -15,6 +15,7 @@ export interface EngineState {
   device_supported: boolean;
   device_name: string;
   active_profile_id: string;
+  effective_profile_id?: string;
   activation_key: string;
 }
 
@@ -47,6 +48,7 @@ export interface Profile {
   app_matchers: string[];
   enabled: boolean;
   bindings: Binding[];
+  draw_templates?: Record<string, [number, number][]>;
 }
 
 export interface ActionDefinition {
@@ -117,26 +119,26 @@ export const api = {
   engineSetEnabled: (enabled: boolean) =>
     call<EngineState>("engine_set_enabled", { enabled }),
   enginePause: (durationMs = 600_000) =>
-    call<EngineState>("engine_pause", { duration_ms: durationMs }),
+    call<EngineState>("engine_pause", { durationMs }),
   engineResume: () => call<EngineState>("engine_resume"),
   profilesList: () => call<ProfileSummary[]>("profiles_list"),
   profilesGet: (profileId: string) =>
-    call<Profile>("profiles_get", { profile_id: profileId }),
+    call<Profile>("profiles_get", { profileId }),
   profilesUpsert: (profile: Profile) =>
     call<Profile>("profiles_upsert", { profile }),
   profilesDelete: (profileId: string) =>
-    call<{ deleted: boolean }>("profiles_delete", { profile_id: profileId }),
+    call<{ deleted: boolean }>("profiles_delete", { profileId }),
   profilesSetActive: (profileId: string) =>
-    call<{ active_profile_id: string }>("profiles_set_active", { profile_id: profileId }),
+    call<{ active_profile_id: string }>("profiles_set_active", { profileId }),
   bindingsUpsert: (profileId: string, binding: Binding) =>
-    call<Binding>("bindings_upsert", { profile_id: profileId, binding }),
+    call<Binding>("bindings_upsert", { profileId, binding }),
   bindingsDelete: (profileId: string, bindingId: string) =>
     call<{ deleted: boolean }>("bindings_delete", {
-      profile_id: profileId,
-      binding_id: bindingId,
+      profileId,
+      bindingId,
     }),
   gestureTestStart: (profileId: string) =>
-    call<{ session_id: string }>("gesture_test_start", { profile_id: profileId }),
+    call<{ session_id: string }>("gesture_test_start", { profileId }),
   gestureTestStop: () => call<{ stopped: boolean }>("gesture_test_stop"),
   actionsCatalog: () => call<ActionDefinition[]>("actions_catalog"),
   actionsTestExecute: (action: ActionDefinition) =>
@@ -168,17 +170,22 @@ export function subscribeEvents(handlers: {
 }): () => void {
   if (!isTauri()) return () => {};
   const unlistens: UnlistenFn[] = [];
+  let closed = false;
+  function register(unlisten: UnlistenFn) {
+    if (closed) unlisten();
+    else unlistens.push(unlisten);
+  }
   void (async () => {
     if (handlers.onEngineState)
-      unlistens.push(await listen<EngineState>("noctyl://engine-state", (e) => handlers.onEngineState!(e.payload)));
+      register(await listen<EngineState>("noctyl://engine-state", (e) => handlers.onEngineState!(e.payload)));
     if (handlers.onGestureEvent)
-      unlistens.push(await listen<GestureEvent>("noctyl://gesture-event", (e) => handlers.onGestureEvent!(e.payload)));
+      register(await listen<GestureEvent>("noctyl://gesture-event", (e) => handlers.onGestureEvent!(e.payload)));
     if (handlers.onActionFired)
-      unlistens.push(await listen<Record<string, unknown>>("noctyl://action-fired", (e) => handlers.onActionFired!(e.payload)));
+      register(await listen<Record<string, unknown>>("noctyl://action-fired", (e) => handlers.onActionFired!(e.payload)));
     if (handlers.onHudUpdate)
-      unlistens.push(await listen<Record<string, unknown>>("noctyl://hud-update", (e) => handlers.onHudUpdate!(e.payload)));
+      register(await listen<Record<string, unknown>>("noctyl://hud-update", (e) => handlers.onHudUpdate!(e.payload)));
     if (handlers.onDeviceChanged)
-      unlistens.push(await listen<Record<string, unknown>>("noctyl://device-changed", (e) => handlers.onDeviceChanged!(e.payload)));
+      register(await listen<Record<string, unknown>>("noctyl://device-changed", (e) => handlers.onDeviceChanged!(e.payload)));
   })();
-  return () => unlistens.forEach((u) => u());
+  return () => { closed = true; unlistens.forEach(u => u()); };
 }

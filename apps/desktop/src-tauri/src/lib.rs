@@ -16,10 +16,10 @@ use noctyl_core::{
 };
 use noctyl_platform_windows::actions::execute_action;
 use noctyl_platform_windows::{
-    probe_device, start_runtime, DeviceStatus, RuntimeHandle, RuntimeOptions,
+    local_day, probe_device, start_runtime, DeviceStatus, RuntimeHandle, RuntimeOptions,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, LogicalPosition, Manager, State};
+use tauri::{Emitter, Manager, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiError {
@@ -73,6 +73,7 @@ pub struct EngineState {
     pub device_supported: bool,
     pub device_name: String,
     pub active_profile_id: String,
+    pub effective_profile_id: String,
     pub activation_key: String,
 }
 
@@ -98,6 +99,8 @@ pub struct ActionDefinition {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct StatsSummary {
+    #[serde(default)]
+    pub day: u64,
     pub gestures_today: u64,
     pub total_events: u64,
     pub most_used_action: String,
@@ -120,20 +123,21 @@ pub struct ConfigPatch {
 }
 
 struct Inner {
+    effective_profile_id: String,
     config: AppConfig,
-    active_profile_id: String,
     stats: StatsSummary,
     runtime: Option<RuntimeHandle>,
     device: DeviceStatus,
     last_armed: bool,
     paused_until_ms: Option<u64>,
-    test_session: Option<String>,
+    test_session: Option<(String, String)>,
     app_handle: Option<tauri::AppHandle>,
 }
 
 pub struct AppState {
     inner: Arc<Mutex<Inner>>,
     hud_seq: Arc<AtomicU64>,
+    hud_timer: std::sync::mpsc::Sender<(tauri::AppHandle, u64, std::time::Duration)>,
 }
 
 fn now_ms() -> u64 {
@@ -156,6 +160,29 @@ fn config_path() -> PathBuf {
     std::env::temp_dir().join("noctyl-touch-config.json")
 }
 
+fn ensure_active_profile(config: &mut AppConfig) {
+    if config.profiles.is_empty() { config.profiles.push(Profile::global_default()); }
+    if !config.profiles.iter().any(|p| p.id == config.active_profile_id) {
+        config.active_profile_id = config.profiles[0].id.clone();
+    }
+}
+
+fn update_day(stats: &mut StatsSummary, day: u64) {
+    if stats.day != day {
+        stats.day = day;
+        stats.gestures_today = 0;
+    }
+}
+
+fn write_json(path: &std::path::Path, value: &impl Serialize) -> Result<(), ApiError> {
+    if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| ApiError::validation(&e.to_string()))?;
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temp, bytes)?;
+    std::fs::rename(temp, path)?;
+    Ok(())
+}
+
 fn load_config() -> AppConfig {
     std::fs::read_to_string(config_path())
         .ok()
@@ -165,28 +192,40 @@ fn load_config() -> AppConfig {
 
 fn persist_config(config: &AppConfig) -> Result<PathBuf, ApiError> {
     let path = config_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(config)
-        .map_err(|e| ApiError::validation(&format!("config serialization failed: {e}")))?;
-    std::fs::write(&path, json)?;
+    write_json(&path, config)?;
     Ok(path)
 }
 
 impl AppState {
     pub fn new() -> Self {
         let mut config = load_config();
-        if config.profiles.is_empty() {
-            config.profiles.push(Profile::global_default());
-        }
-        let active_profile_id = config.profiles[0].id.clone();
+        ensure_active_profile(&mut config);
         let device = probe_device();
+        let hud_seq = Arc::new(AtomicU64::new(0));
+        let current = hud_seq.clone();
+        let (hud_timer, updates) = std::sync::mpsc::channel::<(tauri::AppHandle, u64, std::time::Duration)>();
+        std::thread::spawn(move || {
+            while let Ok(mut latest) = updates.recv() {
+                loop {
+                    match updates.recv_timeout(latest.2) {
+                        Ok(update) => latest = update,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            if current.load(Ordering::Acquire) == latest.1 {
+                                if let Some(hud) = latest.0.get_webview_window("hud") { let _ = hud.hide(); }
+                            }
+                            break;
+                        }
+                        Err(_) => return,
+                    }
+                }
+            }
+        });
         Self {
             inner: Arc::new(Mutex::new(Inner {
+                effective_profile_id: config.active_profile_id.clone(),
                 config,
-                active_profile_id,
-                stats: StatsSummary::default(),
+                stats: std::fs::read(config_path().with_file_name("stats.json")).ok()
+                    .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default(),
                 runtime: None,
                 device,
                 last_armed: false,
@@ -194,7 +233,7 @@ impl AppState {
                 test_session: None,
                 app_handle: None,
             })),
-            hud_seq: Arc::new(AtomicU64::new(0)),
+            hud_seq, hud_timer,
         }
     }
 
@@ -202,7 +241,7 @@ impl AppState {
         self.inner.clone()
     }
 
-    fn show_hud(&self, label: &str, duration_ms: u16) {
+    fn show_hud(&self, label: &str, value: Option<f32>, position: &str, duration_ms: u16) {
         let inner = match self.inner.lock() {
             Ok(guard) => guard,
             Err(_) => return,
@@ -211,7 +250,7 @@ impl AppState {
         drop(inner);
 
         let seq = self.hud_seq.fetch_add(1, Ordering::Relaxed) + 1;
-        let payload = serde_json::json!({ "label": label, "seq": seq });
+        let payload = serde_json::json!({ "label": label, "value": value, "seq": seq });
         if let Some(hud) = app.get_webview_window("hud") {
             let monitor = app
                 .get_webview_window("main")
@@ -219,29 +258,24 @@ impl AppState {
                 .or_else(|| app.primary_monitor().ok().flatten());
             if let Some(monitor) = monitor {
                 let work = monitor.work_area();
-                let pos = LogicalPosition::new(
-                    work.position.x as f64 + work.size.width as f64 - 274.0,
-                    work.position.y as f64 + work.size.height as f64 - 90.0,
-                );
+                let scale = monitor.scale_factor();
+                let size = hud.outer_size().ok();
+                let width = size.map(|s| s.width).unwrap_or((250.0 * scale) as u32);
+                let height = size.map(|s| s.height).unwrap_or((62.0 * scale) as u32);
+                let margin = (16.0 * scale) as i32;
+                let dx = work.size.width.saturating_sub(width) as i32;
+                let dy = work.size.height.saturating_sub(height) as i32;
+                let x = if position.ends_with("left") { margin } else if position.ends_with("right") { dx-margin } else { dx/2 };
+                let y = if position.starts_with("top") { margin } else { dy-margin };
+                let pos = tauri::PhysicalPosition::new(work.position.x + x.clamp(0, dx), work.position.y + y.clamp(0, dy));
                 let _ = hud.set_position(pos);
             }
-            let _ = hud.emit("noctyl://hud-update", &payload);
+            let _ = hud.set_ignore_cursor_events(true);
             let _ = hud.show();
         }
         let _ = app.emit("noctyl://hud-update", &payload);
 
-        let seq_now = self.hud_seq.clone();
-        std::thread::Builder::new()
-            .name("noctyl-hud-hide".into())
-            .spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(duration_ms.max(400) as u64));
-                if seq_now.load(Ordering::Relaxed) == seq {
-                    if let Some(hud) = app.get_webview_window("hud") {
-                        let _ = hud.hide();
-                    }
-                }
-            })
-            .ok();
+        let _ = self.hud_timer.send((app, seq, std::time::Duration::from_millis(duration_ms as u64)));
     }
 
     fn active_profile(config: &AppConfig, id: &str) -> Profile {
@@ -255,14 +289,17 @@ impl AppState {
 
     fn sync_runtime(&self, inner: &mut Inner) {
         if let Some(rt) = &inner.runtime {
-            rt.set_enabled(inner.config.engine.enabled);
+            let preview = inner.test_session.as_ref();
+            let selected = preview.map(|(_, id)| id).unwrap_or(&inner.config.active_profile_id);
+            rt.set_context(Self::active_profile(&inner.config, selected), inner.config.profiles.clone(), preview.is_some());
+            rt.set_enabled(inner.config.engine.enabled || preview.is_some());
             rt.set_activation_key(&inner.config.engine.activation_key);
-            rt.set_profile(Self::active_profile(&inner.config, &inner.active_profile_id));
         }
     }
 
     fn build_state(inner: &Inner) -> EngineState {
-        let mode = if !inner.config.engine.enabled {
+        let enabled = inner.config.engine.enabled || inner.test_session.is_some();
+        let mode = if !enabled {
             EngineMode::Disabled
         } else if inner.last_armed {
             EngineMode::Armed
@@ -270,8 +307,8 @@ impl AppState {
             EngineMode::Idle
         };
         EngineState {
-            enabled: inner.config.engine.enabled,
-            armed: inner.last_armed && inner.config.engine.enabled,
+            enabled,
+            armed: inner.last_armed && enabled,
             mode: match mode {
                 EngineMode::Disabled => "disabled",
                 EngineMode::Idle => "idle",
@@ -281,7 +318,8 @@ impl AppState {
             paused_until_ms: inner.paused_until_ms.filter(|t| *t > now_ms()),
             device_supported: inner.device.supported,
             device_name: inner.device.name.clone(),
-            active_profile_id: inner.active_profile_id.clone(),
+            active_profile_id: inner.config.active_profile_id.clone(),
+            effective_profile_id: inner.effective_profile_id.clone(),
             activation_key: inner.config.engine.activation_key.clone(),
         }
     }
@@ -298,19 +336,30 @@ impl AppState {
 
     fn record_event(&self, event: &EngineEvent) {
         let mut inner = self.inner.lock().expect("state mutex poisoned");
+        if let EngineEvent::ProfileChanged { profile_id } = event {
+            inner.effective_profile_id = profile_id.clone();
+            self.emit_state(&inner);
+            return;
+        }
         if let EngineEvent::ModeChanged { mode } = event {
             inner.last_armed = *mode == EngineMode::Armed;
             self.emit_state(&inner);
             return;
         }
-        let action_id = match event {
-            EngineEvent::EdgeSlide { action_id, .. }
-            | EngineEvent::Tap { action_id, .. }
-            | EngineEvent::DrawRecognized { action_id, .. } => Some(action_id.clone()),
-            EngineEvent::Debug { .. } | EngineEvent::ModeChanged { .. } => None,
+        let fired = matches!(event, EngineEvent::ActionFired { .. });
+        let gesture = match event {
+            EngineEvent::ActionFired { gesture } => gesture.as_ref(),
+            event => event,
         };
-        if let Some(id) = action_id {
+        if fired {
+            let id = match gesture {
+                EngineEvent::EdgeSlide { action_id, .. } | EngineEvent::Tap { action_id, .. }
+                    | EngineEvent::DrawRecognized { action_id, .. } => action_id,
+                _ => return,
+            };
+            update_day(&mut inner.stats, local_day());
             inner.stats.total_events += 1;
+            inner.stats.gestures_today += 1;
             *inner.stats.action_counts.entry(id.clone()).or_insert(0) += 1;
             let top = inner
                 .stats
@@ -321,65 +370,27 @@ impl AppState {
                 .unwrap_or_default();
             inner.stats.most_used_action = top.0;
             inner.stats.top_action_count = top.1;
-            inner.stats.gestures_today = inner.stats.total_events;
+            if let Err(e) = write_json(&config_path().with_file_name("stats.json"), &inner.stats) {
+                eprintln!("Could not persist usage counters: {}", e.message);
+            }
         }
         let app = inner.app_handle.clone();
         let overlay = inner.config.overlay.clone();
         drop(inner);
         if let Some(app) = app {
-            let hud_label = match event {
-                EngineEvent::EdgeSlide { action_id, value, .. } => {
-                    Some(format!("{action_id} · {:.0}%", value * 100.0))
-                }
-                EngineEvent::Tap { action_id, .. } => Some(action_id.clone()),
-                EngineEvent::DrawRecognized { gesture_id, .. } => Some(format!("draw · {gesture_id}")),
-                _ => None,
-            };
-            if overlay.enabled {
-                if let Some(label) = hud_label {
-                    self.show_hud(&label, overlay.duration_ms);
-                }
+            if fired {
+                let _ = app.emit("noctyl://action-fired", gesture);
+                return;
             }
-            let _ = app.emit("noctyl://gesture-event", event);
-            if let EngineEvent::EdgeSlide {
-                binding_id,
-                action_id,
-                value,
-                ..
-            } = event
-            {
-                let payload = serde_json::json!({
-                    "binding_id": binding_id,
-                    "action_id": action_id,
-                    "value": value,
-                });
-                let _ = app.emit("noctyl://action-fired", payload);
-            } else if let EngineEvent::Tap {
-                binding_id,
-                action_id,
-                trigger,
-            } = event
-            {
-                let payload = serde_json::json!({
-                    "binding_id": binding_id,
-                    "action_id": action_id,
-                    "trigger": trigger,
-                });
-                let _ = app.emit("noctyl://action-fired", payload);
-            } else if let EngineEvent::DrawRecognized {
-                binding_id,
-                action_id,
-                gesture_id,
-                score,
-            } = event
-            {
-                let payload = serde_json::json!({
-                    "binding_id": binding_id,
-                    "action_id": action_id,
-                    "gesture_id": gesture_id,
-                    "score": score,
-                });
-                let _ = app.emit("noctyl://action-fired", payload);
+            let _ = app.emit("noctyl://gesture-event", gesture);
+            if overlay.enabled {
+                let (label, value) = match gesture {
+                    EngineEvent::EdgeSlide { action_id, value, .. } => (action_id.clone(), Some(*value)),
+                    EngineEvent::Tap { action_id, .. } => (action_id.clone(), None),
+                    EngineEvent::DrawRecognized { gesture_id, .. } => (gesture_id.clone(), None),
+                    _ => return,
+                };
+                self.show_hud(&label, value, &overlay.position, overlay.duration_ms);
             }
         }
     }
@@ -389,7 +400,7 @@ fn start_input_runtime(state: &AppState, app_handle: tauri::AppHandle) -> Result
     let (inner, profile, config) = {
         let mut inner = state.inner.lock().expect("state mutex poisoned");
         inner.app_handle = Some(app_handle.clone());
-        let profile = AppState::active_profile(&inner.config, &inner.active_profile_id);
+        let profile = AppState::active_profile(&inner.config, &inner.config.active_profile_id);
         let config = inner.config.clone();
         (inner, profile, config)
     };
@@ -469,6 +480,7 @@ fn engine_get_state(state: State<'_, AppState>) -> Result<EngineState, ApiError>
 #[tauri::command]
 fn engine_set_enabled(enabled: bool, state: State<'_, AppState>) -> Result<EngineState, ApiError> {
     let mut inner = state.inner.lock().expect("state mutex poisoned");
+    if !enabled { inner.test_session = None; }
     inner.config.engine.enabled = enabled;
     inner.paused_until_ms = None;
     persist_config(&inner.config)?;
@@ -488,9 +500,8 @@ fn engine_pause(
     let mut inner = state.inner.lock().expect("state mutex poisoned");
     inner.config.engine.enabled = false;
     inner.paused_until_ms = Some(until);
-    if let Some(rt) = &inner.runtime {
-        rt.set_enabled(false);
-    }
+    inner.test_session = None;
+    state.sync_runtime(&mut inner);
     let result = state.engine_state(&inner);
     state.emit_state(&inner);
     drop(inner);
@@ -555,6 +566,9 @@ fn profiles_get(profile_id: String, state: State<'_, AppState>) -> Result<Profil
 
 #[tauri::command]
 fn profiles_upsert(profile: Profile, state: State<'_, AppState>) -> Result<Profile, ApiError> {
+    if profile.draw_templates.values().any(|points| !noctyl_core::engine::valid_template(points)) {
+        return Err(ApiError::validation("A trained template needs 4–512 normalized stroke points"));
+    }
     if profile.name.trim().is_empty() {
         return Err(ApiError::validation("Profile name is required"));
     }
@@ -580,8 +594,8 @@ fn profiles_delete(profile_id: String, state: State<'_, AppState>) -> Result<ser
     let before = inner.config.profiles.len();
     inner.config.profiles.retain(|p| p.id != profile_id || p.is_global);
     let deleted = inner.config.profiles.len() < before;
-    if deleted && inner.active_profile_id == profile_id {
-        inner.active_profile_id = inner.config.profiles[0].id.clone();
+    if deleted && inner.config.active_profile_id == profile_id {
+        ensure_active_profile(&mut inner.config);
     }
     persist_config(&inner.config)?;
     state.sync_runtime(&mut inner);
@@ -597,8 +611,11 @@ fn profiles_set_active(
     if !inner.config.profiles.iter().any(|p| p.id == profile_id) {
         return Err(ApiError::not_found("Profile"));
     }
-    inner.active_profile_id = profile_id.clone();
-    persist_config(&inner.config)?;
+    let mut config = inner.config.clone();
+    config.active_profile_id = profile_id.clone();
+    persist_config(&config)?;
+    inner.config = config;
+    inner.effective_profile_id = profile_id.clone();
     state.sync_runtime(&mut inner);
     state.emit_state(&inner);
     Ok(serde_json::json!({ "active_profile_id": profile_id }))
@@ -660,8 +677,8 @@ fn gesture_test_start(
         return Err(ApiError::not_found("Profile"));
     }
     let session_id = format!("test-{}", now_ms());
-    inner.test_session = Some(session_id.clone());
-    inner.config.engine.enabled = true;
+    if inner.runtime.is_none() { return Err(ApiError::validation("No touchpad runtime is available")); }
+    inner.test_session = Some((session_id.clone(), profile_id));
     state.sync_runtime(&mut inner);
     state.emit_state(&inner);
     Ok(serde_json::json!({ "session_id": session_id }))
@@ -671,6 +688,7 @@ fn gesture_test_start(
 fn gesture_test_stop(state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
     let mut inner = state.inner.lock().expect("state mutex poisoned");
     inner.test_session = None;
+    state.sync_runtime(&mut inner);
     let stopped = true;
     state.emit_state(&inner);
     Ok(serde_json::json!({ "stopped": stopped }))
@@ -787,14 +805,7 @@ fn config_import(
             }
         }
     }
-    if !inner
-        .config
-        .profiles
-        .iter()
-        .any(|p| p.id == inner.active_profile_id)
-    {
-        inner.active_profile_id = inner.config.profiles[0].id.clone();
-    }
+    ensure_active_profile(&mut inner.config);
     persist_config(&inner.config)?;
     state.sync_runtime(&mut inner);
     state.emit_state(&inner);
@@ -805,13 +816,15 @@ fn config_import(
 
 #[tauri::command]
 fn stats_get_summary(state: State<'_, AppState>) -> Result<StatsSummary, ApiError> {
-    let inner = state.inner.lock().expect("state mutex poisoned");
+    let mut inner = state.inner.lock().expect("state mutex poisoned");
+    update_day(&mut inner.stats, local_day());
     Ok(inner.stats.clone())
 }
 
 #[tauri::command]
 fn stats_reset(state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
     let mut inner = state.inner.lock().expect("state mutex poisoned");
+    write_json(&config_path().with_file_name("stats.json"), &StatsSummary::default())?;
     inner.stats = StatsSummary::default();
     Ok(serde_json::json!({ "ok": true }))
 }
@@ -855,4 +868,38 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Noctyl Touch");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imported_empty_profiles_recover_global_selection() {
+        let mut config = AppConfig::default();
+        config.profiles.clear();
+        config.active_profile_id = "missing".into();
+        ensure_active_profile(&mut config);
+        assert_eq!(config.profiles.len(), 1);
+        assert_eq!(config.active_profile_id, config.profiles[0].id);
+    }
+
+    #[test]
+    fn saved_selection_and_counters_survive_serialization() {
+        let mut config = AppConfig::default();
+        let mut second = Profile::global_default();
+        second.id = "editor".into();
+        config.active_profile_id = second.id.clone();
+        config.profiles.push(second);
+        let mut read: AppConfig = serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
+        ensure_active_profile(&mut read);
+        assert_eq!(read.active_profile_id, "editor");
+
+        let stats = StatsSummary { day: 20261002, total_events: 18, gestures_today: 5, ..Default::default() };
+        let mut saved: StatsSummary = serde_json::from_slice(&serde_json::to_vec(&stats).unwrap()).unwrap();
+        update_day(&mut saved, 20261002);
+        assert_eq!(saved.gestures_today, 5);
+        update_day(&mut saved, 20261003);
+        assert_eq!((saved.gestures_today,saved.total_events), (0,18));
+    }
 }

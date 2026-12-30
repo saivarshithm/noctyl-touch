@@ -1,3 +1,4 @@
+import { GestureTrainer } from "./GestureTrainer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -115,6 +116,8 @@ export default function App() {
   const [hud, setHud] = useState<{ action: string; value: number }>({ action: "Volume", value: 62 });
   const [lastGesture, setLastGesture] = useState<string>("Waiting for input");
   const [toast, setToast] = useState<string>("");
+  const [zones, setZones] = useState(4);
+  const [zone, setZone] = useState(1);
   const [testSession, setTestSession] = useState<string | null>(null);
 
   const notify = useCallback((msg: string) => {
@@ -152,16 +155,16 @@ export default function App() {
       onEngineState: setEngine,
       onGestureEvent: (event: GestureEvent) => {
         if (event.type === "edge_slide" && typeof event.value === "number") {
-          setHud({ action: "Volume", value: Math.round(event.value * 100) });
+          setHud({ action: String(event.action_id), value: Math.round(event.value * 100) });
           setLastGesture(`${String(event.edge ?? "edge")} edge slide · ${Math.round(event.value * 100)}%`);
         } else if (event.type === "tap") {
           setLastGesture(`Tap · ${String(event.action_id ?? "")}`);
         } else if (event.type === "draw_recognized") {
           setLastGesture(`Draw · ${String(event.gesture_id ?? "")} (${Number(event.score ?? 0).toFixed(2)})`);
         }
-        void api.statsGetSummary().then(setStats).catch(() => {});
       },
       onActionFired: (event) => {
+        void api.statsGetSummary().then(setStats).catch(() => {});
         if (typeof event.value === "number" && event.action_id === "media.volume") {
           setHud({ action: "Volume", value: Math.round(event.value * 100) });
         }
@@ -240,10 +243,13 @@ export default function App() {
   };
 
   const addBinding = async () => {
+    if (profile.bindings.some(b => b.trigger.type === "top_zone_tap" && b.trigger.zone_index === zone - 1 && b.trigger.zones === zones)) {
+      notify("This zone already has a binding"); return;
+    }
     const binding: Binding = {
       id: `top-zone-${Date.now()}`,
       enabled: true,
-      trigger: { type: "top_zone_tap", zone_index: 0, zones: 4 },
+      trigger: { type: "top_zone_tap", zone_index: zone - 1, zones },
       action_id: actions[0]?.id ?? "media.play_pause",
       sensitivity: 1,
     };
@@ -265,6 +271,7 @@ export default function App() {
       is_global: false,
       app_matchers: [],
       enabled: true,
+      draw_templates: profile.draw_templates,
       bindings: profile.bindings.map((b) => ({ ...b })),
     };
     try {
@@ -516,7 +523,7 @@ export default function App() {
                   <div className="eyebrow">Profiles</div>
                   <h3>Presets built for speed</h3>
                 </div>
-                <div className="muted small">Per-app overrides supported · import/export JSON</div>
+                <div className="muted small">Current input profile · {profiles.find(p => p.id === (engine.effective_profile_id ?? engine.active_profile_id))?.name ?? profile.name}</div>
               </div>
               <div className="presetGrid">
                 {profiles.map((p) => (
@@ -546,7 +553,15 @@ export default function App() {
                 <div className="eyebrow">{profile.name}</div>
                 <h3>Binding editor</h3>
               </div>
-              <button className="ghostBtn smallBtn" onClick={() => void addBinding()}>+ Add top zone</button>
+              <div>
+                <label>Zones <select value={zones} onChange={e => {const n = Number(e.target.value); setZones(n); setZone(Math.min(zone, n));}}>
+                  {Array.from({length: 8}, (_, i) => <option key={i} value={i+1}>{i+1}</option>)}
+                </select></label>
+                <label> Zone <select value={zone} onChange={e => setZone(Number(e.target.value))}>
+                  {Array.from({length: zones}, (_, i) => <option key={i} value={i+1}>{i+1}</option>)}
+                </select></label>
+                <button className="ghostBtn smallBtn" onClick={() => void addBinding()}>+ Add top zone</button>
+              </div>
             </div>
             <div className="actionList">
               {filteredBindings.map((b) => (
@@ -600,9 +615,14 @@ export default function App() {
                 )}
               </div>
             </div>
+            <GestureTrainer key={profile.id} profile={profile} actions={actions} save={async updated => {
+              const saved = await api.profilesUpsert(updated);
+              setProfile(saved); notify("Gesture saved");
+            }} />
+            <p className="muted" aria-live="polite">{lastGesture}</p>
             <p className="heroText">Hold your activation key, draw a single stroke on the touchpad, and release. Built-in templates: <span className="keycap">v</span> <span className="keycap">z</span> <span className="keycap">circle</span>.</p>
             <div className="actionList" style={{ marginTop: 20 }}>
-              {["v", "z", "circle"].map((id) => (
+              {["v", "z", "circle", ...Object.keys(profile.draw_templates ?? {})].map((id) => (
                 <div className="actionRow" key={id}>
                   <div>
                     <div className="actionTrigger">Draw {id}</div>
@@ -644,6 +664,16 @@ export default function App() {
                     <div className="actionLabel mono">{p.id} · {p.binding_count} bindings</div>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
+                    {!p.is_global && <button className="ghostBtn smallBtn" onClick={async () => {
+                      try {
+                        const current = await api.profilesGet(p.id);
+                        const text = window.prompt("Foreground executable names, separated by commas", current.app_matchers.join(", "));
+                        if (text === null) return;
+                        const saved = await api.profilesUpsert({...current, app_matchers: text.split(",").map(v => v.trim()).filter(Boolean)});
+                        if (profile.id === saved.id) setProfile(saved);
+                        notify("Application matches saved");
+                      } catch (err) { notify(String(err)); }
+                    }}>Match apps</button>}
                     <button className="ghostBtn smallBtn" onClick={() => void selectProfile(p.id)}>Activate</button>
                     {!p.is_global && <button className="ghostBtn smallBtn" onClick={() => void deleteProfile(p)}>Delete</button>}
                   </div>
@@ -712,6 +742,13 @@ export default function App() {
                   <div className="actionTrigger">HUD overlay</div>
                   <div className="actionLabel">Show a minimal feedback pill when sliders move</div>
                 </div>
+                <label>Position <select value={config?.overlay.position ?? "bottom_center"} onChange={e => void updateConfig({overlay_position: e.target.value})}>
+                  {["top_left","top_center","top_right","bottom_left","bottom_center","bottom_right"].map(v =>
+                    <option key={v} value={v}>{v.replace("_"," ")}</option>)}
+                </select></label>
+                <label>Duration <select value={config?.overlay.duration_ms ?? 300} onChange={e => void updateConfig({overlay_duration_ms: Number(e.target.value)})}>
+                  {[...new Set([300, 600, 1000, config?.overlay.duration_ms ?? 300])].map(v => <option key={v} value={v}>{v} ms</option>)}
+                </select></label>
                 <button className={`toggle ${config?.overlay.enabled ?? true ? "on" : ""}`} onClick={() => void updateConfig({ overlay_enabled: !(config?.overlay.enabled ?? true) })}>
                   <span className="toggleDot" style={{ background: (config?.overlay.enabled ?? true) ? "var(--lime)" : "rgba(242,245,247,0.35)" }} />
                   {(config?.overlay.enabled ?? true) ? "On" : "Off"}
@@ -737,7 +774,7 @@ export default function App() {
               <div className="actionRow">
                 <div>
                   <div className="actionTrigger">Local developer API</div>
-                  <div className="actionLabel">Phase 2 · 127.0.0.1 only, token-protected, disabled by default</div>
+                  <div className="actionLabel">Planned optional integration</div>
                 </div>
                 <code className="keycap mono">OFF</code>
               </div>

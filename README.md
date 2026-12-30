@@ -3,7 +3,7 @@
 **Noctyl Touch** is a free, no-subscription, pro-grade **Windows touchpad control utility** (Mac/Linux planned).  
 It turns a precision touchpad into a fast control surface (edge sliders, tap zones, corners, draw gestures) while an activation key is held — then returns to normal touchpad behavior on release.
 
-> Status: **Phase 1 implemented** — Rust gesture core, Windows Precision Touchpad Raw Input/HID adapter, Tauri dashboard + HUD overlay, local profile/config persistence, and Astro website (interactive demo, docs, download page). Installer/signing follows in the separate build track.  
+> Status: **Windows MVP and Phase 2 implemented in source** — Rust gesture core, Windows Precision Touchpad Raw Input/HID adapter, Tauri dashboard + HUD overlay, local profile/config persistence, and Astro website (interactive demo, docs, download page). Installer/signing follows in the separate build track.
 > This repo is public for transparency and collaboration. The product is being built in the open.
 
 ## Why this repo exists
@@ -161,10 +161,18 @@ Build tracks are documented in `docs/build/` so product planning and release ope
 ## Roadmap
 - [x] Phase 0: Foundation (repo, naming, design system, architecture/API plan)
 - [x] Phase 1: Windows MVP (core engine, PTP HID Raw Input, Tauri dashboard, config persistence, HUD overlay, website polish)
-- [ ] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
+- [x] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
 - [ ] Phase 3: Installer/release pipeline + website publish
 - [ ] Phase 4: macOS backend
 - [ ] Phase 5: Linux backend
+
+### Using the Windows MVP and Phase 2 features
+
+- In **Draw gestures**, name a stroke, draw it on the training surface, select an action, and save it. The template belongs to the selected profile and travels with its JSON export. Start a test session to see recognition feedback while OS gesture actions are suspended.
+- In **Profiles**, use **Match apps** to associate a custom profile with foreground executable names (for example, `notepad.exe`). Matching is case-insensitive. The first enabled match wins, and missing triggers inherit global bindings. On an unmatched application, a manually selected general-purpose profile stays active; an application-specific selection falls back to the global profile.
+- In **Touchpad Map**, choose a zone count from one to eight and the zone to bind. Corner taps take priority inside the corner region.
+- In **Settings**, choose the HUD position and display duration. The HUD shows the gesture position for edge slides. Brightness adjustment requires a monitor exposing the Windows physical-monitor brightness API. Usage counts track successfully dispatched actions and persist beside the config in `stats.json`.
+- The desktop release pipeline, signing, and public installer are Phase 3 work. The optional localhost API is a separate future integration.
 
 ## Contributing (developer-focused)
 Contributions are welcome once the core interfaces stabilize.

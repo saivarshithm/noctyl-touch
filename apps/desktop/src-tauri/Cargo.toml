@@ -9,7 +9,7 @@ description = "Noctyl Touch desktop shell (Tauri + Windows input runtime)"
 
 [lib]
 name = "noctyl_desktop_tauri"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

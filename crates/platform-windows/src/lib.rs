@@ -8,6 +8,8 @@ pub mod actions;
 pub mod hid_report;
 #[cfg(windows)]
 pub mod raw_input;
+#[cfg(windows)]
+mod ptp_device;
 
 use noctyl_core::{AppConfig, EngineEvent, Profile};
 use serde::{Deserialize, Serialize};
@@ -53,4 +55,10 @@ pub fn start_runtime(
 
 pub fn default_runtime_config() -> AppConfig {
     AppConfig::default()
+}
+
+#[cfg(windows)]
+pub fn local_day() -> u64 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    u64::from(t.wYear)*10000 + u64::from(t.wMonth)*100 + u64::from(t.wDay)
 }

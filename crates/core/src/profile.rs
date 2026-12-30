@@ -14,6 +14,8 @@ pub struct Profile {
     pub enabled: bool,
     #[serde(default)]
     pub bindings: Vec<Binding>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub draw_templates: std::collections::BTreeMap<String, Vec<(f32, f32)>>,
 }
 
 impl Profile {
@@ -24,6 +26,7 @@ impl Profile {
             is_global: true,
             app_matchers: vec![],
             enabled: true,
+            draw_templates: Default::default(),
             bindings: vec![
                 Binding {
                     id: "edge-left-brightness".to_string(),
@@ -45,6 +48,29 @@ impl Profile {
                 },
             ],
         }
+    }
+
+    /// Explicit application bindings override matching global triggers, including disabled ones.
+    pub fn for_application(profiles: &[Profile], selected: &Profile, process: &str) -> Profile {
+        let Some(matched) = profiles.iter().find(|p| !p.is_global && p.enabled &&
+            p.app_matchers.iter().any(|name| !process.is_empty() && name.trim().eq_ignore_ascii_case(process)))
+        else {
+            if !selected.app_matchers.is_empty() || !selected.enabled {
+                if let Some(global) = profiles.iter().find(|p| p.is_global && p.enabled) {
+                    return global.clone();
+                }
+            }
+            return selected.clone();
+        };
+        let mut result = matched.clone();
+        if let Some(global) = profiles.iter().find(|p| p.is_global && p.enabled) {
+            result.bindings.extend(global.bindings.iter().filter(|b|
+                !matched.bindings.iter().any(|v| v.trigger == b.trigger)).cloned());
+            for (id, template) in &global.draw_templates {
+                result.draw_templates.entry(id.clone()).or_insert_with(|| template.clone());
+            }
+        }
+        result
     }
 
     pub fn sample_actions() -> Vec<Action> {

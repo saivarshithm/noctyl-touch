@@ -39,6 +39,8 @@ pub enum EngineEvent {
         gesture_id: String,
         score: f32,
     },
+    ActionFired { gesture: Box<EngineEvent> },
+    ProfileChanged { profile_id: String },
     Debug {
         message: String,
     },
@@ -159,6 +161,8 @@ impl GestureEngine {
         Some(EngineEvent::ModeChanged { mode: self.mode })
     }
 
+    pub fn cancel_contact(&mut self) { self.active = None; }
+
     pub fn set_profile(&mut self, profile: Profile) {
         self.profile = profile;
         self.active = None;
@@ -179,11 +183,9 @@ impl GestureEngine {
         }
 
         let Some(contact) = frame.primary().copied() else {
-            // No contacts: finalize any active stroke as a draw candidate.
+            // Some PTP devices signal lift with a zero-contact report.
             if let Some(active) = self.active.take() {
-                if let Some(ev) = self.finish_draw(active) {
-                    out.push(ev);
-                }
+                self.finish_stroke(active, frame.t_ms, &mut out);
             }
             return out;
         };
@@ -203,7 +205,7 @@ impl GestureEngine {
         active.update(contact, frame.t_ms);
 
         if active.locked_trigger.is_none() {
-            active.locked_trigger = self.detect_locked_trigger(&active);
+            active.locked_trigger = self.detect_edge(&active);
         }
 
         if let Some(Trigger::EdgeSlide { edge }) = active.locked_trigger.clone() {
@@ -228,14 +230,18 @@ impl GestureEngine {
     }
 
     fn finish_contact(&mut self, contact: &TouchContact, t_ms: u64, out: &mut Vec<EngineEvent>) {
-        let Some(mut finished) = self.active.take() else { return; };
-        if contact.id != finished.id {
+        if self.active.as_ref().is_none_or(|active| contact.id != active.id) {
             return;
         }
+        let Some(mut finished) = self.active.take() else { return; };
         finished.update(*contact, t_ms);
 
+        self.finish_stroke(finished, t_ms, out);
+    }
+
+    fn finish_stroke(&self, mut finished: ActiveContact, t_ms: u64, out: &mut Vec<EngineEvent>) {
         if finished.locked_trigger.is_none() {
-            finished.locked_trigger = self.detect_locked_trigger(&finished);
+            finished.locked_trigger = self.detect_edge(&finished).or_else(|| self.detect_tap(&finished));
         }
 
         match finished.locked_trigger.clone() {
@@ -244,7 +250,7 @@ impl GestureEngine {
             }
             Some(trigger @ Trigger::TopZoneTap { .. })
             | Some(trigger @ Trigger::CornerTap { .. }) => {
-                let held_ms = finished.last_t_ms.saturating_sub(finished.start_t_ms);
+                let held_ms = t_ms.saturating_sub(finished.start_t_ms);
                 if held_ms <= self.cfg.max_tap_ms {
                     if let Some(binding) = self.find_binding(&trigger) {
                         out.push(EngineEvent::Tap {
@@ -263,7 +269,7 @@ impl GestureEngine {
         }
     }
 
-    fn detect_locked_trigger(&self, active: &ActiveContact) -> Option<Trigger> {
+    fn detect_edge(&self, active: &ActiveContact) -> Option<Trigger> {
         let dx = active.last_x - active.start_x;
         let dy = active.last_y - active.start_y;
         let moved = dx.abs().max(dy.abs());
@@ -284,16 +290,25 @@ impl GestureEngine {
             }
         }
 
-        // Tap zones/corners are decided on release.
-        if moved <= 0.04 {
+        None
+    }
+
+    fn detect_tap(&self, active: &ActiveContact) -> Option<Trigger> {
+        if active.path.iter().all(|&(x, y)| (x-active.start_x).abs().max((y-active.start_y).abs()) <= 0.04) {
             if let Some(corner) = self.corner_for(active.start_x, active.start_y) {
                 return Some(Trigger::CornerTap { corner });
             }
             if active.start_y <= self.cfg.top_zone_height {
-                let zones = 4u8;
-                let zone_index =
-                    ((active.start_x.clamp(0.0, 0.999) * zones as f32).floor() as u8).min(zones - 1);
-                return Some(Trigger::TopZoneTap { zone_index, zones });
+                return self.profile.bindings.iter().find_map(|binding| {
+                    if let Trigger::TopZoneTap { zone_index, zones } = binding.trigger {
+                        if binding.enabled && (1..=8).contains(&zones)
+                            && (active.start_x * zones as f32).floor() as u8 == zone_index
+                        {
+                            return Some(binding.trigger.clone());
+                        }
+                    }
+                    None
+                });
             }
         }
         None
@@ -330,14 +345,20 @@ impl GestureEngine {
             return None;
         }
         let normalized = normalize_path(&active.path, 32);
+        let mut by_distance = None;
         let mut best: Option<(&Binding, f32)> = None;
         for b in &self.profile.bindings {
             if !b.enabled {
                 continue;
             }
             let Trigger::DrawStroke { gesture_id } = &b.trigger else { continue; };
-            let Some(template) = builtin_template(gesture_id) else { continue; };
-            let score = path_similarity(&normalized, template);
+            let score = if let Some(points) = self.profile.draw_templates.get(gesture_id) {
+                if !valid_template(points) { continue; }
+                let path = by_distance.get_or_insert_with(|| sample_by_distance(&active.path));
+                path_similarity(path, &sample_by_distance(points))
+            } else if let Some(template) = builtin_template(gesture_id) {
+                path_similarity(&normalized, template)
+            } else { continue; };
             if score >= 0.72 && best.map(|(_, s)| score > s).unwrap_or(true) {
                 best = Some((b, score));
             }
@@ -394,6 +415,32 @@ fn edge_value_delta(edge: Edge, prev_x: f32, prev_y: f32, x: f32, y: f32) -> (f3
             (value, delta)
         }
     }
+}
+
+pub fn valid_template(points: &[(f32, f32)]) -> bool {
+    (4..=512).contains(&points.len()) && points.iter().all(|(x, y)|
+        (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y))
+        && points.iter().any(|&(x,y)| (x-points[0].0).abs().max((y-points[0].1).abs()) >= 0.04)
+}
+
+// Compare trained strokes at equal distances along the trace, independent of input rate.
+fn sample_by_distance(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut cumulative = vec![0.0];
+    for pair in points.windows(2) {
+        let length = (pair[1].0-pair[0].0).hypot(pair[1].1-pair[0].1);
+        cumulative.push(cumulative.last().copied().unwrap_or_default() + length);
+    }
+    let total = cumulative.last().copied().unwrap_or_default();
+    if total <= f32::EPSILON { return Vec::new(); }
+    let samples: Vec<_> = (0..32).map(|i| {
+        let distance = total * (i as f32 / 31.0);
+        let end = cumulative.partition_point(|v| *v < distance).clamp(1, points.len()-1);
+        let span = cumulative[end]-cumulative[end-1];
+        let t = if span > 0.0 { (distance-cumulative[end-1])/span } else { 0.0 };
+        let (x,y) = points[end-1];
+        (x + t*(points[end].0-x), y + t*(points[end].1-y))
+    }).collect();
+    normalize_path(&samples, 32)
 }
 
 fn normalize_path(points: &[(f32, f32)], target: usize) -> Vec<(f32, f32)> {

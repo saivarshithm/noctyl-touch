@@ -1,4 +1,4 @@
-# Agent Handoff (Phase 1 complete: Agents A, B, C, D)
+# Agent Handoff
 
 This file is for handing work to other AI agents (Codex/others) without losing context.
 
@@ -8,7 +8,11 @@ This file is for handing work to other AI agents (Codex/others) without losing c
 - **Goal:** Free, pro-grade Windows touchpad control app (no subscription), then Mac/Linux.
 - **Colors (only 3):** Obsidian `#0D1117`, Volt Lime `#B8FF3C`, Cloud `#F2F5F7`
 
-## Current state
+## Windows MVP and Phase 2 update
+
+The current source includes descriptor-based Windows input, configurable tap zones, custom stroke training, foreground executable matching with global fallback, preview-only gesture sessions, persistent action counters, DDC/CI brightness on supported monitors, and configurable HUD placement and duration. See the README for the dashboard workflow. The Windows CI runs workspace tests; the website job also checks built links, fragments, and assets. Physical touchpad and monitor acceptance remains a separate manual check.
+
+## Original Phase 1 handoff
 - Public GitHub repo: `saivarshithm/noctyl-touch` (main branch, topics set).
 - **Agent B (Core engine)** `crates/core`: `input.rs` normalized contact types; `engine.rs` `GestureEngine` state machine (edge slide incremental deltas, top zones, corners, 1-stroke draw templates, multi-touch/long-press guards), `EngineMode`, `EngineEvent`, 7 unit tests.
 - **Agent A (Windows input)** `crates/platform-windows`: `hid_report.rs` PTP HID parser (3 layouts, 4 tests), `raw_input.rs` message-only Raw Input window + configurable activation-key `WH_KEYBOARD_LL` hook + `RuntimeHandle` commands, `actions.rs` `SendInput`/`ShellExecuteW` executor, `tests/pipeline.rs` HID→engine test.
@@ -46,7 +50,7 @@ handle.stop();
 - Right-edge slide → `media.volume` (incremental per-frame deltas); left-edge slide → `system.brightness` (reserved; DDC/driver bridge pending).
 - Config lives at `%APPDATA%\Noctyl Touch\config.json`; export/import JSON supported.
 
-## Next (Phase 2 / separate build track)
+## Original follow-up list (historical)
 - Packaging/signing/installer + GitHub Releases (build track in `docs/build/`).
 - Brightness DDC/CI or Windows display driver bridge.
 - Per-app foreground window matcher, gesture drawing trainer UI, localhost developer API (off by default, `127.0.0.1`, token-protected).

@@ -1,0 +1,13 @@
+[package]
+name = "noctyl_desktop_tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Noctyl Touch desktop shell (Tauri scaffold placeholder)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+noctyl_core = { path = "../../../crates/core" }

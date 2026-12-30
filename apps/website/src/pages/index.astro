@@ -1,0 +1,284 @@
+---
+import Base from '../layouts/Base.astro';
+
+const features = [
+  { title: 'Edge sliders', desc: 'Turn touchpad edges into precise controls for volume, brightness, zoom, and more.' },
+  { title: 'Tap zones & corners', desc: 'Map top zones and corners to media controls, screenshots, Task View, or any action.' },
+  { title: 'Draw gestures', desc: 'Train one-stroke gestures and trigger your own workflow with a quick draw.' },
+  { title: 'Per-app profiles', desc: 'Global defaults with app-specific overrides for browser, coding, media, and work.' },
+  { title: 'Windows shortcuts', desc: 'Built-in action library for Windows system, window, browser, and editing shortcuts.' },
+  { title: 'Fast & local-first', desc: 'Event-driven engine, no account, no subscription, no touch data uploads.' }
+];
+
+const faqs = [
+  ['Is Noctyl Touch free?', 'Yes. The core product is free with no subscription and no account.'],
+  ['Does it work on Windows now?', 'Windows is the first target. The foundation is being built Windows-first, with macOS/Linux planned next.'],
+  ['Will it replace my normal touchpad?', 'No. It activates only while you hold the modifier key. Release to return to normal instantly.'],
+  ['What about privacy?', 'Local-first by design. No touch data uploads. Optional local API is planned to be off by default and localhost-only.']
+];
+---
+<Base>
+  <div class="bg-glow bg-glow-a"></div>
+  <div class="bg-glow bg-glow-b"></div>
+
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text"><strong>NOCTYL</strong><small>TOUCH</small></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#demo">Demo</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
+      </nav>
+      <a class="btn btn-primary nav-cta" href="https://github.com/saivarshithm/noctyl-touch/releases" target="_blank" rel="noreferrer">Download (soon)</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">Windows-first · Free forever · No account</div>
+          <h1 class="hero-title">Your touchpad,<br /><span class="lime">reforged.</span></h1>
+          <p class="hero-lead">
+            Noctyl Touch turns your Windows touchpad into a pro control surface.
+            Hold a key, slide edges, tap zones, draw gestures, trigger actions. Release, and it’s a normal touchpad again.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">View on GitHub</a>
+            <a class="btn btn-ghost" href="#demo">See how it works</a>
+          </div>
+          <div class="hero-meta">
+            <span><i class="dot"></i>Low-latency Rust core</span>
+            <span><i class="dot"></i>Local-first privacy</span>
+            <span><i class="dot"></i>Made for speed</span>
+          </div>
+        </div>
+
+        <div class="hero-visual card">
+          <div class="visual-top">
+            <span class="pill">Live concept UI</span>
+            <span class="muted tiny">Hold <code>Right Ctrl</code> to activate</span>
+          </div>
+          <div class="touchpad-demo" id="demo">
+            <div class="tp-edge tp-top">tap zones</div>
+            <div class="tp-edge tp-left"><span>brightness</span></div>
+            <div class="tp-edge tp-right"><span>volume</span></div>
+            <div class="tp-edge tp-bottom">optional</div>
+            <div class="tp-corner tl"></div><div class="tp-corner tr"></div>
+            <div class="tp-corner bl"></div><div class="tp-corner br"></div>
+            <div class="tp-center">
+              <div class="tp-zones">
+                <span>Prev</span><span class="active">Play/Pause</span><span>Next</span><span>Mute</span>
+              </div>
+              <div class="tp-draw">
+                <svg viewBox="0 0 260 120" aria-hidden="true"><path d="M25 90 C 45 20, 95 20, 130 62 S 210 105, 235 35"/></svg>
+                <p>Draw gesture area</p>
+                <small>one stroke · custom action</small>
+              </div>
+            </div>
+          </div>
+          <div class="hud">
+            <span class="dot"></span>
+            <span>Volume</span>
+            <div class="bar"><div class="fill" style="width:62%"></div></div>
+            <code>62%</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="eyebrow">Built like a pro utility</div>
+        <h2 class="section-title">Powerful gestures. Zero clutter.</h2>
+        <p class="section-lead">Designed to feel native, fast, and precise. Every feature is built around control, speed, and a clean workflow.</p>
+        <div class="features-grid">
+          {features.map((f) => (
+            <article class="card feature-card">
+              <div class="feature-icon" aria-hidden="true"></div>
+              <h3>{f.title}</h3>
+              <p>{f.desc}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="section split">
+      <div class="container split-grid">
+        <div class="card panel">
+          <div class="eyebrow">Masterpiece dashboard</div>
+          <h2 class="section-title" style="font-size:clamp(26px,3.5vw,38px)">A control center that feels premium.</h2>
+          <p class="section-lead">Map touchpad zones visually, tune sensitivity, manage per-app profiles, and test actions safely before using them.</p>
+          <ul class="checklist">
+            <li><span class="check"></span>Live touchpad map editor</li>
+            <li><span class="check"></span>Profile presets + per-app overrides</li>
+            <li><span class="check"></span>Windows shortcut/action library</li>
+            <li><span class="check"></span>Minimal HUD overlay feedback</li>
+          </ul>
+        </div>
+        <div class="card panel code-panel">
+          <div class="eyebrow">Developer-first project</div>
+          <h3 class="panel-title">Open, structured, and buildable</h3>
+          <pre class="code"><code>noctyl-touch/
+  apps/
+    desktop/      # Tauri + React (Windows-first)
+    website/      # Astro marketing site
+  crates/
+    core/         # gesture/profile/action engine
+    platform-windows/
+  docs/
+    plans/        # product + API specs
+    build/        # release/build track</code></pre>
+          <p class="muted tiny">Public repo. Clear docs. Separate dev/build/web tracks.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="roadmap">
+      <div class="container">
+        <div class="eyebrow">Roadmap</div>
+        <h2 class="section-title">Windows now. Everywhere next.</h2>
+        <div class="roadmap">
+          <div class="card road-item active"><span class="road-phase">Phase 0</span><h3>Foundation</h3><p>Name, architecture, API contract, UI face, repo structure.</p></div>
+          <div class="card road-item"><span class="road-phase">Phase 1</span><h3>Windows MVP</h3><p>Real touchpad input, edge actions, profiles, HUD.</p></div>
+          <div class="card road-item"><span class="road-phase">Phase 2</span><h3>Pro polish</h3><p>Gesture trainer quality, diagnostics, packaging.</p></div>
+          <div class="card road-item"><span class="road-phase">Phase 3+</span><h3>Mac & Linux</h3><p>Platform adapters with the same Noctyl core model.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container faq-wrap">
+        <div>
+          <div class="eyebrow">FAQ</div>
+          <h2 class="section-title">Simple. Fast. Private.</h2>
+          <p class="section-lead">Noctyl Touch is built to feel like a premium system tool, not a bloated app.</p>
+        </div>
+        <div class="faq-list">
+          {faqs.map(([q, a]) => (
+            <details class="card faq">
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="brand-text foot-brand"><strong>NOCTYL</strong><small>TOUCH</small></div>
+        <p class="muted tiny">Free, pro-grade touchpad control. Built in public.</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md" target="_blank" rel="noreferrer">Plan</a>
+        <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/README.md" target="_blank" rel="noreferrer">Docs</a>
+      </div>
+    </div>
+  </footer>
+</Base>
+
+<style>
+  .bg-glow { position: fixed; border-radius: 999px; filter: blur(20px); pointer-events: none; z-index: 0; }
+  .bg-glow-a { width: 520px; height: 280px; top: -40px; right: 10%; background: radial-gradient(closest-side, rgba(184,255,60,0.16), transparent 70%); }
+  .bg-glow-b { width: 420px; height: 240px; bottom: 10%; left: 5%; background: radial-gradient(closest-side, rgba(242,245,247,0.06), transparent 70%); }
+  .site-header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px); background: rgba(13,17,23,0.72); border-bottom: 1px solid rgba(242,245,247,0.06); }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; position: relative; }
+  .brand { display: inline-flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(184,255,60,0.35); background: linear-gradient(180deg, rgba(184,255,60,0.18), rgba(184,255,60,0.04)); box-shadow: 0 0 20px rgba(184,255,60,0.1); }
+  .brand-text { display: flex; flex-direction: column; line-height: 1; }
+  .brand-text strong { font-family: "Space Grotesk", sans-serif; letter-spacing: 0.16em; font-size: 16px; }
+  .brand-text small { margin-top: 4px; font-size: 10px; letter-spacing: 0.28em; color: var(--cloud-55); }
+  .nav-links { display: flex; gap: 20px; color: var(--cloud-72); font-size: 14px; }
+  .nav-links a:hover { color: var(--cloud); }
+  .nav-cta { padding: 10px 14px; }
+  .hero { padding-top: 56px; position: relative; z-index: 1; }
+  .hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 28px; align-items: center; }
+  .hero-title { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: clamp(42px, 6vw, 76px); line-height: 0.98; letter-spacing: -0.04em; }
+  .lime { color: var(--lime); text-shadow: 0 0 40px rgba(184,255,60,0.15); }
+  .hero-lead { margin: 20px 0 0; font-size: 18px; line-height: 1.85; color: var(--cloud-72); max-width: 640px; }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .hero-meta { margin-top: 22px; display: flex; gap: 18px; flex-wrap: wrap; color: var(--cloud-55); font-size: 13px; }
+  .hero-meta span { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--lime); box-shadow: 0 0 14px rgba(184,255,60,0.7); display: inline-block; }
+  .hero-visual { padding: 20px; position: relative; overflow: hidden; }
+  .hero-visual::before { content: ""; position: absolute; inset: 0; background: radial-gradient(400px 180px at 70% 0%, rgba(184,255,60,0.12), transparent 70%); pointer-events: none; }
+  .visual-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; position: relative; }
+  .pill { padding: 7px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #dff59a; background: rgba(184,255,60,0.08); border: 1px solid rgba(184,255,60,0.2); }
+  .tiny { font-size: 12px; }
+  .touchpad-demo { position: relative; aspect-ratio: 16 / 10; border-radius: 24px; border: 1px solid rgba(242,245,247,0.12); background: linear-gradient(180deg, rgba(242,245,247,0.05), rgba(242,245,247,0.02)); overflow: hidden; }
+  .tp-edge { position: absolute; color: var(--cloud-55); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; display: flex; align-items: center; justify-content: center; }
+  .tp-top { top: 0; left: 56px; right: 56px; height: 42px; border-bottom: 1px solid rgba(242,245,247,0.06); }
+  .tp-bottom { bottom: 0; left: 70px; right: 70px; height: 30px; border-top: 1px solid rgba(242,245,247,0.06); }
+  .tp-left, .tp-right { top: 42px; bottom: 30px; width: 44px; }
+  .tp-left { left: 0; border-right: 1px solid rgba(184,255,60,0.2); background: linear-gradient(90deg, rgba(184,255,60,0.1), transparent); }
+  .tp-right { right: 0; border-left: 1px solid rgba(184,255,60,0.2); background: linear-gradient(270deg, rgba(184,255,60,0.1), transparent); }
+  .tp-left span, .tp-right span { transform: rotate(-90deg); white-space: nowrap; color: #d9f28f; }
+  .tp-right span { transform: rotate(90deg); }
+  .tp-corner { position: absolute; width: 16px; height: 16px; border-color: rgba(184,255,60,0.55); border-style: solid; }
+  .tp-corner.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 5px 0 0 0; }
+  .tp-corner.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; border-radius: 0 5px 0 0; }
+  .tp-corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; border-radius: 0 0 0 5px; }
+  .tp-corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 5px 0; }
+  .tp-center { position: absolute; inset: 52px 58px 40px; display: flex; flex-direction: column; gap: 14px; }
+  .tp-zones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .tp-zones span { padding: 9px 6px; text-align: center; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--cloud-72); background: rgba(242,245,247,0.04); border: 1px solid rgba(242,245,247,0.08); }
+  .tp-zones span.active { color: #ebffb8; background: rgba(184,255,60,0.08); border-color: rgba(184,255,60,0.22); }
+  .tp-draw { flex: 1; border-radius: 16px; border: 1px dashed rgba(242,245,247,0.18); display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(13,17,23,0.25); }
+  .tp-draw svg { width: 62%; max-width: 280px; height: 80px; }
+  .tp-draw path { fill: none; stroke: var(--lime); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(184,255,60,0.35)); }
+  .tp-draw p { margin: 6px 0 2px; font-size: 13px; font-weight: 600; }
+  .tp-draw small { color: var(--cloud-55); font-size: 11px; }
+  .hud { margin-top: 14px; display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 999px; background: rgba(13,17,23,0.75); border: 1px solid rgba(242,245,247,0.12); font-size: 13px; font-weight: 600; }
+  .bar { width: 140px; height: 5px; background: rgba(242,245,247,0.1); border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; background: linear-gradient(90deg, rgba(184,255,60,0.7), var(--lime)); }
+  .features-grid { margin-top: 28px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+  .feature-card { padding: 22px; }
+  .feature-icon { width: 34px; height: 34px; border-radius: 10px; margin-bottom: 16px; background: rgba(184,255,60,0.08); border: 1px solid rgba(184,255,60,0.2); box-shadow: inset 0 0 0 4px rgba(184,255,60,0.04); }
+  .feature-card h3 { margin: 0 0 8px; font-size: 18px; font-family: "Space Grotesk", sans-serif; }
+  .feature-card p { margin: 0; color: var(--cloud-72); line-height: 1.75; font-size: 14px; }
+  .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .panel { padding: 28px; }
+  .checklist { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; }
+  .checklist li { display: flex; gap: 10px; align-items: flex-start; color: var(--cloud-72); }
+  .check { width: 16px; height: 16px; border-radius: 5px; margin-top: 2px; background: rgba(184,255,60,0.12); border: 1px solid rgba(184,255,60,0.35); flex: 0 0 auto; }
+  .panel-title { margin: 0 0 14px; font-family: "Space Grotesk", sans-serif; font-size: 24px; }
+  .code { margin: 0; padding: 16px; border-radius: 14px; background: rgba(0,0,0,0.22); border: 1px solid rgba(242,245,247,0.08); overflow: auto; color: #dce6ee; font-size: 12px; line-height: 1.7; }
+  .roadmap { margin-top: 28px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; }
+  .road-item { padding: 20px; }
+  .road-item.active { border-color: rgba(184,255,60,0.22); background: linear-gradient(180deg, rgba(184,255,60,0.08), rgba(242,245,247,0.025)); }
+  .road-phase { display: inline-block; margin-bottom: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #dff59a; }
+  .road-item h3 { margin: 0 0 8px; font-family: "Space Grotesk", sans-serif; }
+  .road-item p { margin: 0; color: var(--cloud-72); line-height: 1.7; font-size: 14px; }
+  .faq-wrap { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 24px; align-items: start; }
+  .faq-list { display: grid; gap: 12px; }
+  .faq { padding: 0; overflow: hidden; }
+  .faq summary { padding: 16px 18px; cursor: pointer; font-weight: 600; list-style: none; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq p { margin: 0; padding: 0 18px 18px; color: var(--cloud-72); line-height: 1.75; font-size: 14px; }
+  .footer { padding: 28px 0 44px; border-top: 1px solid rgba(242,245,247,0.06); position: relative; z-index: 1; }
+  .footer-inner { display: flex; justify-content: space-between; gap: 20px; align-items: flex-end; }
+  .foot-brand { margin-bottom: 10px; }
+  .footer-links { display: flex; gap: 18px; color: var(--cloud-72); font-size: 14px; }
+  .footer-links a:hover { color: var(--cloud); }
+  @media (max-width: 1000px) {
+    .hero-grid, .split-grid, .faq-wrap { grid-template-columns: 1fr; }
+    .features-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .roadmap { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+  @media (max-width: 720px) {
+    .nav-links { display: none; }
+    .features-grid, .roadmap { grid-template-columns: 1fr; }
+    .hero-lead { font-size: 16px; }
+    .tp-zones span { font-size: 9px; padding: 8px 2px; }
+    .footer-inner { flex-direction: column; align-items: flex-start; }
+  }
+</style>

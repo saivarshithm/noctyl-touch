@@ -1,0 +1,189 @@
+# Noctyl Touch
+
+**Noctyl Touch** is a free, no-subscription, pro-grade **Windows touchpad control utility** (Mac/Linux planned).  
+It turns a precision touchpad into a fast control surface (edge sliders, tap zones, corners, draw gestures) while an activation key is held — then returns to normal touchpad behavior on release.
+
+> Status: **Phase 0 foundation started** (repo structure, design/architecture plan, core schema, API draft, UI/website scaffolds).  
+> This repo is public for transparency and collaboration. The product is being built in the open.
+
+## Why this repo exists
+This project is being developed as a real product (not a demo-only UI):
+- **Windows-first** implementation
+- **Free forever** core features (no account, no subscription)
+- **Fast and lightweight** runtime (Rust core, event-driven design)
+- **Cross-platform-ready** architecture (Windows now, macOS/Linux next)
+
+## Product goals (v1)
+- Hold-to-activate touchpad control layer (safe, no permanent takeover)
+- Edge sliders: volume / brightness / scroll / zoom / desktop switching (configurable)
+- Top tap zones (1–8 actions)
+- Corner actions
+- 1-stroke draw gestures (trainable)
+- Per-app profiles (global + overrides)
+- Built-in Windows shortcut/action library
+- Beautiful dark dashboard + minimal on-screen HUD
+- Local-only config and stats (no telemetry required)
+
+## 3-color design system (locked)
+- **Obsidian** `#0D1117` (base/background)
+- **Volt Lime** `#B8FF3C` (accent/active/CTA)
+- **Cloud** `#F2F5F7` (text/surfaces)
+
+Typography direction:
+- UI: DM Sans
+- Headings: Space Grotesk
+- Shortcuts/keys: JetBrains Mono
+
+## Repo layout (monorepo)
+```text
+.
+├─ apps/
+│  ├─ desktop/              # Tauri + React desktop app (Windows-first UI shell)
+│  └─ website/              # Astro static marketing site (same design system, fast/minimal JS)
+├─ crates/
+│  ├─ core/                 # Platform-agnostic engine: gestures, profiles, actions schema
+│  └─ platform-windows/     # Windows integration (Raw Input/HID hooks, SendInput, app detection)
+├─ docs/
+│  ├─ plans/                # Product/architecture/API plans
+│  └─ build/                # Build/release notes and checklists
+├─ assets/                  # Branding/screenshots/static assets
+├─ .github/workflows/       # CI (to be expanded per phase)
+├─ Cargo.toml               # Rust workspace
+└─ README.md
+```
+
+## Architecture (high level)
+Noctyl Touch is split into **fast native core** + **polished UI shell**:
+
+1. **Input Layer (platform-specific)**
+   - Windows: Precision Touchpad / Raw Input (HID) contact stream
+   - Emits normalized contact frames (x/y/id/tip/down/up/scan time)
+
+2. **Gesture Engine (Rust, platform-agnostic)**
+   - Stateful detectors: edge slide, tap zones, corners, hold+move, 1-stroke shape
+   - Debounce, dead zones, palm rejection, confidence scoring
+   - Per-profile mapping resolution (app override -> global fallback)
+
+3. **Action Engine (platform-specific execution)**
+   - Executes actions (media keys, key combos, shell/URL/app launch, virtual desktop actions)
+   - Safety gates (activation key required, cooldowns, test mode)
+
+4. **UI + Overlay (Tauri/React)**
+   - Dashboard for mapping/settings/profiles
+   - Lightweight HUD overlay for active gesture feedback
+
+5. **Local Store**
+   - JSON config/profiles/stats in user app data (no cloud required)
+
+## API (internal + optional local API plan)
+The app is designed around a local command/API boundary so UI, automation, and future integrations can share the same contract.
+
+### Internal app API (Tauri commands / Rust service)
+Planned command groups:
+- `device.get_status`
+- `profiles.list/get/upsert/delete/set_active`
+- `gestures.list/upsert/delete/test`
+- `actions.execute` (test mode / explicit invocation)
+- `engine.enable/disable/pause`
+- `stats.get_summary`
+- `config.import/export`
+
+### Optional local developer API (Phase 2+, disabled by default)
+For power users/automation (localhost only, token-protected):
+- `GET /v1/health`
+- `GET /v1/device`
+- `GET /v1/profiles`
+- `POST /v1/actions/test`
+- `POST /v1/engine/pause`
+
+Security defaults:
+- bind to `127.0.0.1` only
+- disabled by default
+- random local token
+- no remote access, no telemetry
+
+See: `docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md` and `docs/plans/API-CONTRACT.md`
+
+## Performance & robustness principles
+- Event-driven input pipeline (no busy polling loops)
+- Low-latency gesture recognition (<30ms target for local actions)
+- Zero/near-zero idle CPU when inactive
+- No blocking work on input thread
+- Safe fallbacks when device capabilities differ
+- Local-first config and explicit recovery/reset path
+
+## Development (Phase 0 / current)
+### Prerequisites
+- Windows 10/11 (Precision Touchpad recommended for full features)
+- Node.js + npm
+- Rust stable toolchain (`rustc`, `cargo`)
+- (Desktop app packaging later) Tauri prerequisites for Windows
+
+### Quick checks
+```bash
+cargo --version
+node --version
+npm --version
+```
+
+### Workspace commands (foundation)
+```bash
+# Rust workspace (core crates)
+cargo check
+
+# Website (after dependencies are installed in apps/website)
+cd apps/website
+npm install
+npm run dev
+
+# Desktop UI (after dependencies are installed in apps/desktop)
+cd apps/desktop
+npm install
+npm run dev
+```
+
+> Note: Phase 0 creates scaffolding and contracts first. Some app commands become fully runnable as each phase lands.
+
+## Build / Release plan (separate from dev plan)
+- **Dev plan**: feature phases (engine, UI, integration, polish)
+- **Build plan**: packaging/signing/release channels/checksums
+- **Website deploy plan**: static deploy (GitHub Pages/Cloudflare Pages) independent from app binaries
+
+Build tracks are documented in `docs/build/` so product planning and release operations stay separate.
+
+## Roadmap
+- [x] Phase 0: Foundation (repo, naming, design system, architecture/API plan)
+- [ ] Phase 1: Windows MVP engine (edge sliders + top zones + action executor)
+- [ ] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
+- [ ] Phase 3: Installer/release pipeline + website publish
+- [ ] Phase 4: macOS backend
+- [ ] Phase 5: Linux backend
+
+## Contributing (developer-focused)
+Contributions are welcome once the core interfaces stabilize.
+
+### Good first contribution areas (upcoming)
+- Gesture mapping UI components
+- Action catalog definitions
+- Docs/tests for core gesture math
+- Website demo interactions
+
+### Contribution workflow (planned)
+1. Open an issue describing the change
+2. Keep PRs small and phase-scoped
+3. Include tests/docs for core logic changes
+4. Follow the design tokens and API contracts
+
+## Security / Privacy
+- No account required
+- No subscription/paywall for core features
+- No touch input upload
+- Local config only by default
+- Any local API must be opt-in, localhost-only, token-protected
+
+## License
+MIT (see `LICENSE`).
+
+## Name
+**Noctyl Touch** is the product name for this touchpad-control project.  
+Tagline: *Your touchpad, reforged.*

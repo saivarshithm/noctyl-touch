@@ -1,0 +1,57 @@
+---
+interface Props { active?: 'home' | 'docs' | 'download'; }
+const { active = 'home' } = Astro.props;
+---
+<header class="site-header">
+  <div class="container nav">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text"><strong>NOCTYL</strong><small>TOUCH</small></span>
+    </a>
+    <nav class="nav-links">
+      <a href="/#features" class={active === 'home' ? 'active' : ''}>Features</a>
+      <a href="/#demo">Demo</a>
+      <a href="/docs" class={active === 'docs' ? 'active' : ''}>Docs</a>
+      <a href="/#roadmap">Roadmap</a>
+      <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
+    </nav>
+    <a class="btn btn-primary nav-cta" href="/download">Get Noctyl</a>
+  </div>
+</header>
+
+<slot />
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div>
+      <div class="brand-text foot-brand"><strong>NOCTYL</strong><small>TOUCH</small></div>
+      <p class="muted tiny">Free, pro-grade touchpad control. Built in public.</p>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
+      <a href="/docs">Developer docs</a>
+      <a href="/download">Download</a>
+      <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md" target="_blank" rel="noreferrer">Plan</a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px); background: rgba(13,17,23,0.72); border-bottom: 1px solid rgba(242,245,247,0.06); }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; }
+  .brand { display: inline-flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(184,255,60,0.35); background: linear-gradient(180deg, rgba(184,255,60,0.18), rgba(184,255,60,0.04)); box-shadow: 0 0 20px rgba(184,255,60,0.1); }
+  .brand-text { display: flex; flex-direction: column; line-height: 1; }
+  .brand-text strong { font-family: "Space Grotesk", sans-serif; letter-spacing: 0.16em; font-size: 16px; }
+  .brand-text small { margin-top: 4px; font-size: 10px; letter-spacing: 0.28em; color: var(--cloud-55); }
+  .nav-links { display: flex; gap: 20px; color: var(--cloud-72); font-size: 14px; }
+  .nav-links a:hover, .nav-links a.active { color: var(--lime); }
+  .nav-cta { padding: 10px 14px; }
+  .footer { padding: 28px 0 44px; border-top: 1px solid rgba(242,245,247,0.06); }
+  .footer-inner { display: flex; justify-content: space-between; gap: 20px; align-items: flex-end; }
+  .foot-brand { margin-bottom: 10px; }
+  .footer-links { display: flex; gap: 18px; color: var(--cloud-72); font-size: 14px; }
+  .footer-links a:hover { color: var(--cloud); }
+  .tiny { font-size: 12px; }
+  @media (max-width: 720px) { .nav-links { display: none; } .footer-inner { flex-direction: column; align-items: flex-start; } }
+</style>

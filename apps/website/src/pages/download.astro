@@ -1,0 +1,74 @@
+---
+import Base from '../layouts/Base.astro';
+import SiteChrome from '../components/SiteChrome.astro';
+
+const platforms = [
+  { name: 'Windows 10 / 11', status: 'In development', note: 'Phase 1 · Precision Touchpad (PTP) via Raw Input HID', primary: true },
+  { name: 'macOS', status: 'Planned', note: 'Phase 3+ · same Noctyl core, native platform adapter', primary: false },
+  { name: 'Linux', status: 'Planned', note: 'Phase 3+ · libinput / evdev adapter', primary: false }
+];
+---
+<Base title="Download — Noctyl Touch" description="Get Noctyl Touch for Windows. Free forever, no subscription, no account.">
+  <SiteChrome active="download" />
+  <main class="section download-page">
+    <div class="container">
+      <div class="eyebrow">Free forever · no account · no subscription</div>
+      <h1 class="section-title">Get Noctyl Touch.</h1>
+      <p class="section-lead">Phase 1 is being built in public. Automated builds will be published on GitHub Releases as soon as the first signed Windows installer is ready.</p>
+
+      <div class="card hero-download">
+        <div class="pill">Windows MVP · Phase 1 in progress</div>
+        <h2>Be first to get the build</h2>
+        <p class="muted">Watch the repository or check Releases for the first installer. Source is always available to build locally.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/saivarshithm/noctyl-touch/releases" target="_blank" rel="noreferrer">GitHub Releases ↗</a>
+          <a class="btn btn-ghost" href="/docs">Build from source</a>
+        </div>
+      </div>
+
+      <div class="platform-grid">
+        {platforms.map((p) => (
+          <article class={`card platform ${p.primary ? 'primary' : ''}`}>
+            <div class="platform-head">
+              <h3>{p.name}</h3>
+              <span class="status">{p.status}</span>
+            </div>
+            <p>{p.note}</p>
+          </article>
+        ))}
+      </div>
+
+      <div class="card notes">
+        <h3>Requirements &amp; guarantees</h3>
+        <ul>
+          <li><span class="check"></span>Windows 10/11 with a Precision Touchpad for full gesture support</li>
+          <li><span class="check"></span>Core features free forever — no subscription, no account, no telemetry</li>
+          <li><span class="check"></span>Hold-to-activate design: normal touchpad behavior returns on key release</li>
+          <li><span class="check"></span>MIT licensed, local JSON config, open development</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .download-page { padding-top: 48px; position: relative; z-index: 1; }
+  .hero-download { margin-top: 28px; padding: 32px; background: linear-gradient(135deg, rgba(184,255,60,0.08), rgba(242,245,247,0.02)); border-color: rgba(184,255,60,0.24); }
+  .hero-download h2 { font-family: "Space Grotesk", sans-serif; font-size: clamp(26px, 3vw, 36px); margin: 16px 0 8px; }
+  .pill { display: inline-block; padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--lime); background: rgba(184,255,60,0.08); border: 1px solid rgba(184,255,60,0.22); }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+  .platform-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; }
+  .platform { padding: 22px; }
+  .platform.primary { border-color: rgba(184,255,60,0.3); }
+  .platform-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .platform h3 { font-family: "Space Grotesk", sans-serif; margin: 0; font-size: 18px; }
+  .status { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cloud-55); padding: 5px 8px; border-radius: 999px; background: rgba(242,245,247,0.05); }
+  .platform.primary .status { color: var(--lime); background: rgba(184,255,60,0.08); }
+  .platform p { color: var(--cloud-72); font-size: 14px; line-height: 1.7; margin: 14px 0 0; }
+  .notes { margin-top: 20px; padding: 26px; }
+  .notes h3 { font-family: "Space Grotesk", sans-serif; margin: 0 0 14px; font-size: 20px; }
+  .notes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .notes li { display: flex; gap: 10px; align-items: center; color: var(--cloud-72); font-size: 14px; }
+  .check { width: 16px; height: 16px; border-radius: 5px; background: rgba(184,255,60,0.12); border: 1px solid rgba(184,255,60,0.35); flex: 0 0 auto; }
+  @media (max-width: 860px) { .platform-grid { grid-template-columns: 1fr; } }
+</style>

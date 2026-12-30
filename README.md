@@ -3,7 +3,7 @@
 **Noctyl Touch** is a free, no-subscription, pro-grade **Windows touchpad control utility** (Mac/Linux planned).  
 It turns a precision touchpad into a fast control surface (edge sliders, tap zones, corners, draw gestures) while an activation key is held — then returns to normal touchpad behavior on release.
 
-> Status: **Phase 1 in progress** — Phase 0 foundation complete; Rust gesture engine + Windows Precision Touchpad Raw Input/HID adapter implemented (Agents A & B), desktop Tauri wiring next.  
+> Status: **Phase 1 implemented** — Rust gesture core, Windows Precision Touchpad Raw Input/HID adapter, Tauri dashboard + HUD overlay, local profile/config persistence, and Astro website (interactive demo, docs, download page). Installer/signing follows in the separate build track.  
 > This repo is public for transparency and collaboration. The product is being built in the open.
 
 ## Why this repo exists
@@ -47,7 +47,7 @@ Typography direction:
 │  ├─ plans/                # Product/architecture/API plans
 │  └─ build/                # Build/release notes and checklists
 ├─ assets/                  # Branding/screenshots/static assets
-├─ .github/workflows/       # CI (to be expanded per phase)
+├─ .github/workflows/       # CI (Rust workspace + desktop UI + Astro website)
 ├─ Cargo.toml               # Rust workspace
 └─ README.md
 ```
@@ -79,14 +79,16 @@ Noctyl Touch is split into **fast native core** + **polished UI shell**:
 The app is designed around a local command/API boundary so UI, automation, and future integrations can share the same contract.
 
 ### Internal app API (Tauri commands / Rust service)
-Planned command groups:
-- `device.get_status`
-- `profiles.list/get/upsert/delete/set_active`
-- `gestures.list/upsert/delete/test`
-- `actions.execute` (test mode / explicit invocation)
-- `engine.enable/disable/pause`
-- `stats.get_summary`
-- `config.import/export`
+Implemented in `apps/desktop/src-tauri/src/lib.rs` (see `docs/plans/API-CONTRACT.md`):
+- `device_get_status`, `device_get_capabilities`
+- `engine_get_state`, `engine_set_enabled`, `engine_pause`, `engine_resume`
+- `profiles_list`, `profiles_get`, `profiles_upsert`, `profiles_delete`, `profiles_set_active`
+- `bindings_upsert`, `bindings_delete`, `gesture_test_start`, `gesture_test_stop`
+- `actions_catalog`, `actions_test_execute`
+- `config_get`, `config_update`, `config_export`, `config_import`
+- `stats_get_summary`, `stats_reset`
+
+Events: `noctyl://engine-state`, `noctyl://gesture-event`, `noctyl://action-fired`, `noctyl://hud-update`, `noctyl://device-changed`.
 
 ### Optional local developer API (Phase 2+, disabled by default)
 For power users/automation (localhost only, token-protected):
@@ -112,12 +114,12 @@ See: `docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md` and `docs/plans/API-CONTRACT.md`
 - Safe fallbacks when device capabilities differ
 - Local-first config and explicit recovery/reset path
 
-## Development (Phase 0 / current)
+## Development (Phase 1 / current)
 ### Prerequisites
 - Windows 10/11 (Precision Touchpad recommended for full features)
 - Node.js + npm
 - Rust stable toolchain (`rustc`, `cargo`)
-- (Desktop app packaging later) Tauri prerequisites for Windows
+- Tauri v2 prerequisites for Windows (MSVC build tools + WebView2)
 
 ### Quick checks
 ```bash
@@ -126,23 +128,28 @@ node --version
 npm --version
 ```
 
-### Workspace commands (foundation)
+### Workspace commands
 ```bash
-# Rust workspace (core crates)
-cargo check
+# Rust workspace: core + Windows adapter + Tauri backend
+cargo check --workspace
+cargo test --workspace
 
-# Website (after dependencies are installed in apps/website)
-cd apps/website
-npm install
-npm run dev
-
-# Desktop UI (after dependencies are installed in apps/desktop)
+# Desktop app (dashboard + HUD overlay window)
 cd apps/desktop
 npm install
+npm run build
+npm run tauri dev
+
+# Website (Astro: interactive demo, docs, download)
+cd apps/website
+npm install
+npm run build
 npm run dev
 ```
 
-> Note: Phase 0 creates scaffolding and contracts first. Some app commands become fully runnable as each phase lands.
+> Hold **Right Ctrl** (configurable: Right Shift / Right Alt / Left Ctrl / Left Shift / Left Alt) to arm gestures; release to restore normal touchpad behavior.
+> Config is stored locally at `%APPDATA%\Noctyl Touch\config.json`.
+> Local GNU Rust toolchains require `dlltool.exe`/`windres.exe` on PATH for `windows` and Tauri builds; CI uses MSVC (`windows-latest`) with no extra setup.
 
 ## Build / Release plan (separate from dev plan)
 - **Dev plan**: feature phases (engine, UI, integration, polish)
@@ -153,7 +160,7 @@ Build tracks are documented in `docs/build/` so product planning and release ope
 
 ## Roadmap
 - [x] Phase 0: Foundation (repo, naming, design system, architecture/API plan)
-- [ ] Phase 1: Windows MVP engine (core engine + HID input done; Tauri wiring/settings/HUD pending)
+- [x] Phase 1: Windows MVP (core engine, PTP HID Raw Input, Tauri dashboard, config persistence, HUD overlay, website polish)
 - [ ] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
 - [ ] Phase 3: Installer/release pipeline + website publish
 - [ ] Phase 4: macOS backend

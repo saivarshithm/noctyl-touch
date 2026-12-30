@@ -1,3 +1,6 @@
+// Prevents additional console window on Windows in release, DO NOT REMOVE!!
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 fn main() {
-    println!("Noctyl Touch desktop shell scaffold (Phase 0). UI wiring comes in Phase 1.");
+    noctyl_desktop_tauri::run();
 }

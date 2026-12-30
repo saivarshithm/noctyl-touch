@@ -6,14 +6,32 @@ on:
   pull_request:
 
 jobs:
-  rust-core:
-    name: Rust core check
+  rust-workspace:
+    name: Rust workspace check + tests
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Cargo check (core)
-        run: cargo check -p noctyl_core
+      - name: Cargo check (workspace)
+        run: cargo check --workspace
+      - name: Cargo test (workspace)
+        run: cargo test --workspace
+
+  desktop-ui:
+    name: Desktop UI build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        run: npm install
+      - name: Build
+        run: npm run build
 
   website-build:
     name: Website build (Astro)

@@ -13,6 +13,8 @@ node_modules/
 dist/
 build/
 .vite/
+*.tsbuildinfo
+.astro/
 
 # Rust
 target/

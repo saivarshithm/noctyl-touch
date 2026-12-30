@@ -10,8 +10,13 @@ pub mod hid_report;
 pub mod raw_input;
 
 use noctyl_core::{AppConfig, EngineEvent, Profile};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone)]
+#[cfg(windows)]
+pub use raw_input::win::RuntimeHandle;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct DeviceStatus {
     pub supported: bool,
     pub name: String,

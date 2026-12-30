@@ -9,7 +9,7 @@ pub mod win {
     use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::sync::{mpsc, Arc, Mutex};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 
     use noctyl_core::input::TouchFrame;
     use noctyl_core::{EngineEvent, GestureEngine, Profile};
@@ -24,7 +24,9 @@ pub mod win {
         RAWINPUTDEVICELIST, RAWINPUTHEADER, RIDI_PREPARSEDDATA, RID_INPUT, RIDEV_INPUTSINK,
         RIM_TYPEHID, RegisterRawInputDevices,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::VK_RCONTROL;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_RCONTROL, VK_RMENU, VK_RSHIFT,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
         HC_ACTION, HHOOK, HWND_MESSAGE, KBDLLHOOKSTRUCT, MSG, PostQuitMessage,
@@ -45,11 +47,24 @@ pub mod win {
     pub enum RuntimeCommand {
         SetEnabled(bool),
         SetProfile(Profile),
+        SetActivationKey(String),
         Stop,
+    }
+
+    pub fn activation_vk(name: &str) -> u16 {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "rightshift" | "rshift" | "shift" => VK_RSHIFT.0,
+            "rightalt" | "ralt" | "altgr" | "alt" => VK_RMENU.0,
+            "leftctrl" | "lctrl" => VK_LCONTROL.0,
+            "leftshift" | "lshift" => VK_LSHIFT.0,
+            "leftalt" | "lalt" => VK_LMENU.0,
+            _ => VK_RCONTROL.0,
+        }
     }
 
     struct HookState {
         enabled: Arc<AtomicBool>,
+        activation_vk: Arc<AtomicU16>,
     }
     thread_local! {
         static HOOK_STATE: RefCell<Option<HookState>> = const { RefCell::new(None) };
@@ -57,18 +72,17 @@ pub mod win {
 
     /// WH_KEYBOARD_LL callbacks execute on the thread that installed the hook.
     unsafe extern "system" fn keyboard_hook(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        if ncode as u32 == HC_ACTION && wparam.0 as u32 == VK_RCONTROL.0 as u32 {
+        if ncode as u32 == HC_ACTION {
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-            // LLKHF_UP = 0x01; holding Right Ctrl arms gestures.
-            let is_down = info.flags.0 & 0x01 == 0;
-            let allowed = HOOK_STATE.with(|cell| {
-                cell.borrow()
-                    .as_ref()
-                    .map(|s| s.enabled.load(Ordering::Relaxed))
-                    .unwrap_or(false)
+            let matches = HOOK_STATE.with(|cell| {
+                cell.borrow().as_ref().map(|s| {
+                    s.enabled.load(Ordering::Relaxed)
+                        && info.vkCode == s.activation_vk.load(Ordering::Relaxed) as u32
+                }).unwrap_or(false)
             });
-            if allowed {
-                set_armed(is_down);
+            if matches {
+                // LLKHF_UP = 0x01; holding the activation key arms gestures.
+                set_armed(info.flags.0 & 0x01 == 0);
             }
         }
         unsafe { CallNextHookEx(None, ncode, wparam, lparam) }
@@ -143,6 +157,14 @@ pub mod win {
                             rt.engine.set_profile(profile);
                         }
                     });
+                }
+                RuntimeCommand::SetActivationKey(name) => {
+                    HOOK_STATE.with(|cell| {
+                        if let Some(hook) = cell.borrow().as_ref() {
+                            hook.activation_vk.store(activation_vk(&name), Ordering::Relaxed);
+                        }
+                    });
+                    set_armed(false);
                 }
                 RuntimeCommand::Stop => unsafe { PostQuitMessage(0); },
             }
@@ -238,6 +260,9 @@ pub mod win {
         pub fn set_profile(&self, profile: Profile) -> bool {
             self.post(RuntimeCommand::SetProfile(profile))
         }
+        pub fn set_activation_key(&self, key: &str) -> bool {
+            self.post(RuntimeCommand::SetActivationKey(key.to_string()))
+        }
         pub fn stop(&self) {
             let _ = self.post(RuntimeCommand::Stop);
         }
@@ -314,8 +339,20 @@ pub mod win {
     ) -> std::io::Result<RuntimeHandle> {
         let (event_tx_local, event_rx) = mpsc::channel::<EngineEvent>();
         let (ready_tx, ready_rx) = mpsc::channel::<std::io::Result<u32>>();
-        let enabled = Arc::new(AtomicBool::new(true));
+        let enabled = Arc::new(AtomicBool::new(
+            options.config.as_ref().map(|c| c.engine.enabled).unwrap_or(true),
+        ));
         let enabled_hook = enabled.clone();
+        let activation_vk = Arc::new(AtomicU16::new(
+            activation_vk(
+                options
+                    .config
+                    .as_ref()
+                    .map(|c| c.engine.activation_key.as_str())
+                    .unwrap_or("RightCtrl"),
+            ),
+        ));
+        let activation_hook = activation_vk.clone();
         let commands = Arc::new(Mutex::new(VecDeque::<RuntimeCommand>::new()));
         let commands_thread = commands.clone();
         let profile = options.profile.unwrap_or_else(Profile::global_default);
@@ -373,6 +410,7 @@ pub mod win {
                 HOOK_STATE.with(|cell| {
                     *cell.borrow_mut() = Some(HookState {
                         enabled: enabled_hook,
+                        activation_vk: activation_hook,
                     });
                 });
                 let hook: windows::core::Result<HHOOK> =

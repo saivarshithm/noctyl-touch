@@ -1,0 +1,103 @@
+---
+import Base from '../layouts/Base.astro';
+import SiteChrome from '../components/SiteChrome.astro';
+
+const commands = [
+  ['device_get_status', 'Detect Precision Touchpad and HID capabilities'],
+  ['engine_get_state / engine_set_enabled', 'Read or toggle runtime state'],
+  ['engine_pause / engine_resume', 'Temporary pause with automatic resume'],
+  ['profiles_list / profiles_get / profiles_upsert / profiles_delete', 'CRUD for global + per-app profiles'],
+  ['bindings_upsert / bindings_delete', 'Edit trigger → action bindings'],
+  ['actions_catalog / actions_test_execute', 'Windows shortcut library and safe test runner'],
+  ['config_get / config_update / config_export / config_import', 'Local JSON settings persistence'],
+  ['stats_get_summary / stats_reset', 'Local-only counters (no telemetry)']
+];
+---
+<Base title="Developer docs — Noctyl Touch" description="Architecture, internal Tauri API, and build instructions for Noctyl Touch.">
+  <SiteChrome active="docs" />
+  <main class="section doc-page">
+    <div class="container">
+      <div class="eyebrow">Developer documentation</div>
+      <h1 class="section-title">Built in the open, built to extend.</h1>
+      <p class="section-lead">Noctyl Touch separates the gesture core from platform adapters and UI shells. Start here to understand the runtime, extend actions, or contribute a macOS/Linux adapter.</p>
+
+      <div class="doc-grid">
+        <article class="card doc-card">
+          <span class="tag">ARCHITECTURE</span>
+          <h2>Three layers, one contract</h2>
+          <ul>
+            <li><code>crates/core</code> — platform-independent <code>GestureEngine</code>, normalized <code>TouchFrame</code> input, profile/action/config schema.</li>
+            <li><code>crates/platform-windows</code> — event-driven Raw Input HID parser, hold-to-activate keyboard hook, <code>SendInput</code> action executor.</li>
+            <li><code>apps/desktop</code> — Tauri v2 shell, React dashboard, local JSON persistence, structured internal API.</li>
+          </ul>
+          <p class="muted tiny">No polling in the input path. No touch data leaves the machine.</p>
+        </article>
+
+        <article class="card doc-card">
+          <span class="tag">QUICK START</span>
+          <h2>Run from source</h2>
+          <pre><code>git clone https://github.com/saivarshithm/noctyl-touch.git
+cd noctyl-touch
+cargo test --workspace
+cd apps/desktop &amp;&amp; npm install &amp;&amp; npm run tauri dev</code></pre>
+          <p class="muted tiny">Windows 10/11 with a Precision Touchpad is recommended. Tauri requires the WebView2 runtime and MSVC build tools.</p>
+        </article>
+      </div>
+
+      <article class="card doc-card wide">
+        <span class="tag">INTERNAL API</span>
+        <h2>Tauri commands (v1)</h2>
+        <p class="muted">JSON payloads, <code>snake_case</code> fields, structured <code>ApiError</code> responses. Full contract in <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/docs/plans/API-CONTRACT.md" target="_blank" rel="noreferrer">docs/plans/API-CONTRACT.md</a>.</p>
+        <div class="cmd-list">
+          {commands.map(([cmd, desc]) => (
+            <div class="cmd-row"><code>{cmd}</code><span>{desc}</span></div>
+          ))}
+        </div>
+        <p class="muted tiny">Runtime events: <code>noctyl://engine-state</code>, <code>noctyl://gesture-event</code>, <code>noctyl://action-fired</code>, <code>noctyl://device-changed</code>.</p>
+      </article>
+
+      <div class="doc-grid">
+        <article class="card doc-card">
+          <span class="tag">DESIGN SYSTEM</span>
+          <h2>Exactly three colors</h2>
+          <div class="swatches">
+            <div><i style="background:#0D1117"></i><strong>Obsidian</strong><code>#0D1117</code></div>
+            <div><i style="background:#B8FF3C"></i><strong>Volt Lime</strong><code>#B8FF3C</code></div>
+            <div><i style="background:#F2F5F7"></i><strong>Cloud</strong><code>#F2F5F7</code></div>
+          </div>
+        </article>
+        <article class="card doc-card">
+          <span class="tag">PRIVACY &amp; LICENSE</span>
+          <h2>Local-first, MIT</h2>
+          <p class="muted">No account, no subscription, no telemetry. Configuration lives in <code>%APPDATA%\Noctyl Touch\config.json</code>. An optional localhost-only developer API is planned for Phase 2, off by default and token-protected.</p>
+          <a class="btn btn-ghost" href="https://github.com/saivarshithm/noctyl-touch/blob/main/LICENSE" target="_blank" rel="noreferrer">Read the license</a>
+        </article>
+      </div>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .doc-page { padding-top: 48px; position: relative; z-index: 1; }
+  .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
+  .wide { margin-top: 18px; }
+  .doc-card { padding: 26px; }
+  .doc-card h2 { font-family: "Space Grotesk", sans-serif; font-size: 22px; margin: 10px 0 14px; }
+  .doc-card p, .doc-card li { color: var(--cloud-72); line-height: 1.75; font-size: 14px; }
+  .doc-card ul { padding-left: 18px; }
+  .doc-card li + li { margin-top: 8px; }
+  .tag { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--lime); }
+  .doc-card a { color: var(--lime); text-decoration: underline; text-underline-offset: 3px; }
+  pre { background: rgba(0,0,0,0.28); border: 1px solid var(--border); border-radius: 12px; padding: 16px; overflow: auto; }
+  pre code { font-size: 12px; line-height: 1.75; color: var(--cloud); }
+  .cmd-list { display: grid; gap: 8px; margin: 18px 0; }
+  .cmd-row { display: grid; grid-template-columns: minmax(0, 380px) 1fr; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(242,245,247,0.03); border: 1px solid rgba(242,245,247,0.06); }
+  .cmd-row code { color: var(--lime); font-size: 12px; }
+  .cmd-row span { color: var(--cloud-72); font-size: 13px; }
+  .swatches { display: grid; gap: 10px; }
+  .swatches div { display: flex; align-items: center; gap: 12px; }
+  .swatches i { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(242,245,247,0.18); display: inline-block; }
+  .swatches strong { font-size: 14px; min-width: 110px; }
+  .swatches code { color: var(--cloud-55); font-size: 12px; }
+  @media (max-width: 860px) { .doc-grid, .cmd-row { grid-template-columns: 1fr; } }
+</style>

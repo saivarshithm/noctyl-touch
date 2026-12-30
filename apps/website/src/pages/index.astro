@@ -12,7 +12,7 @@ const features = [
 
 const faqs = [
   ['Is Noctyl Touch free?', 'Yes. The core product is free with no subscription and no account.'],
-  ['Does it work on Windows now?', 'Windows is the first target. The foundation is being built Windows-first, with macOS/Linux planned next.'],
+  ['Does it work on Windows now?', 'Yes. The installer supports Windows 10 and 11 on x64 PCs with a Precision Touchpad.'],
   ['Will it replace my normal touchpad?', 'No. It activates only while you hold the modifier key. Release to return to normal instantly.'],
   ['What about privacy?', 'Local-first by design. No touch data uploads. Optional local API is planned to be off by default and localhost-only.']
 ];
@@ -30,11 +30,11 @@ const faqs = [
       <nav class="nav-links">
         <a href="#features">Features</a>
         <a href="#demo">Demo</a>
-        <a href="/docs">Docs</a>
+        <a href={import.meta.env.BASE_URL + 'docs/'}>Docs</a>
         <a href="#roadmap">Roadmap</a>
         <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
-      <a class="btn btn-primary nav-cta" href="/download">Get Noctyl</a>
+      <a class="btn btn-primary nav-cta" href={import.meta.env.BASE_URL + 'download/'}>Get Noctyl</a>
     </div>
   </header>
 
@@ -49,7 +49,7 @@ const faqs = [
             Hold a key, slide edges, tap zones, draw gestures, trigger actions. Release, and it’s a normal touchpad again.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/download">Get Noctyl Touch</a>
+            <a class="btn btn-primary" href={import.meta.env.BASE_URL + 'download/'}>Get Noctyl Touch</a>
             <a class="btn btn-ghost" href="#demo">Try the live demo</a>
           </div>
           <div class="hero-meta">
@@ -151,9 +151,9 @@ const faqs = [
         <h2 class="section-title">Windows now. Everywhere next.</h2>
         <div class="roadmap">
           <div class="card road-item done"><span class="road-phase">Phase 0 ✓</span><h3>Foundation</h3><p>Name, architecture, API contract, UI face, repo structure.</p></div>
-          <div class="card road-item active"><span class="road-phase">Phase 1 · in progress</span><h3>Windows MVP</h3><p>Rust gesture engine, PTP HID Raw Input, Tauri dashboard, profile persistence.</p></div>
-          <div class="card road-item"><span class="road-phase">Phase 2</span><h3>Pro polish</h3><p>Custom stroke training, foreground-app profiles, and adjustable HUD placement and duration.</p></div>
-          <div class="card road-item"><span class="road-phase">Phase 3+</span><h3>Mac & Linux</h3><p>Platform adapters with the same Noctyl core model.</p></div>
+          <div class="card road-item active"><span class="road-phase">Phase 1 ✓</span><h3>Windows MVP</h3><p>Rust gesture engine, PTP HID Raw Input, Tauri dashboard, profile persistence.</p></div>
+          <div class="card road-item"><span class="road-phase">Phase 2 ✓</span><h3>Pro polish</h3><p>Custom stroke training, foreground-app profiles, and adjustable HUD placement and duration.</p></div>
+          <div class="card road-item"><span class="road-phase">Phase 3 ✓</span><h3>Windows release</h3><p>Download the x64 installer and verify its SHA-256 checksum.</p></div>
         </div>
       </div>
     </section>
@@ -185,8 +185,8 @@ const faqs = [
       </div>
       <div class="footer-links">
         <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="/docs">Developer docs</a>
-        <a href="/download">Download</a>
+        <a href={import.meta.env.BASE_URL + 'docs/'}>Developer docs</a>
+        <a href={import.meta.env.BASE_URL + 'download/'}>Download</a>
         <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md" target="_blank" rel="noreferrer">Plan</a>
       </div>
     </div>

@@ -3,7 +3,7 @@
 **Noctyl Touch** is a free, no-subscription, pro-grade **Windows touchpad control utility** (Mac/Linux planned).  
 It turns a precision touchpad into a fast control surface (edge sliders, tap zones, corners, draw gestures) while an activation key is held — then returns to normal touchpad behavior on release.
 
-> Status: **Windows MVP and Phase 2 implemented in source** — Rust gesture core, Windows Precision Touchpad Raw Input/HID adapter, Tauri dashboard + HUD overlay, local profile/config persistence, and Astro website (interactive demo, docs, download page). Installer/signing follows in the separate build track.
+> Status: **Windows MVP and Phase 2 implemented in source** — Rust gesture core, Windows Precision Touchpad Raw Input/HID adapter, Tauri dashboard + HUD overlay, local profile/config persistence, and Astro website (interactive demo, docs, download page). The Windows x64 installer is unsigned.
 > This repo is public for transparency and collaboration. The product is being built in the open.
 
 ## Why this repo exists
@@ -162,7 +162,7 @@ Build tracks are documented in `docs/build/` so product planning and release ope
 - [x] Phase 0: Foundation (repo, naming, design system, architecture/API plan)
 - [x] Phase 1: Windows MVP (core engine, PTP HID Raw Input, Tauri dashboard, config persistence, HUD overlay, website polish)
 - [x] Phase 2: Gesture draw trainer + per-app profiles + HUD polish
-- [ ] Phase 3: Installer/release pipeline + website publish
+- [x] Phase 3: Installer/release pipeline + website publish
 - [ ] Phase 4: macOS backend
 - [ ] Phase 5: Linux backend
 
@@ -172,7 +172,15 @@ Build tracks are documented in `docs/build/` so product planning and release ope
 - In **Profiles**, use **Match apps** to associate a custom profile with foreground executable names (for example, `notepad.exe`). Matching is case-insensitive. The first enabled match wins, and missing triggers inherit global bindings. On an unmatched application, a manually selected general-purpose profile stays active; an application-specific selection falls back to the global profile.
 - In **Touchpad Map**, choose a zone count from one to eight and the zone to bind. Corner taps take priority inside the corner region.
 - In **Settings**, choose the HUD position and display duration. The HUD shows the gesture position for edge slides. Brightness adjustment requires a monitor exposing the Windows physical-monitor brightness API. Usage counts track successfully dispatched actions and persist beside the config in `stats.json`.
-- The desktop release pipeline, signing, and public installer are Phase 3 work. The optional localhost API is a separate future integration.
+## Releases and deployment
+
+[Website](https://saivarshithm.dev/noctyl-touch/) · [Windows installer and checksum](https://github.com/saivarshithm/noctyl-touch/releases/latest)
+
+To verify the unsigned installer, run `Get-FileHash .\Noctyl-Touch-x64-setup.exe -Algorithm SHA256` and compare the result with `SHA256SUMS.txt` from the same release.
+
+For a new release, align the desktop package, Tauri config and Cargo workspace versions, refresh lockfiles and push a matching `vX.Y.Z` tag. GitHub Actions builds the NSIS package on Windows, runs the workspace tests and verifies the checksum before publishing both assets. To package locally on Windows, run `npm ci` and `npm run tauri build -- --bundles nsis -- --locked` in `apps/desktop`.
+
+Changes under `apps/website` on main deploy to GitHub Pages after the built site tests pass. The site uses the `/noctyl-touch/` base path.
 
 ## Contributing (developer-focused)
 Contributions are welcome once the core interfaces stabilize.

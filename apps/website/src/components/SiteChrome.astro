@@ -4,18 +4,18 @@ const { active = 'home' } = Astro.props;
 ---
 <header class="site-header">
   <div class="container nav">
-    <a class="brand" href="/">
+    <a class="brand" href={import.meta.env.BASE_URL}>
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-text"><strong>NOCTYL</strong><small>TOUCH</small></span>
     </a>
     <nav class="nav-links">
-      <a href="/#features" class={active === 'home' ? 'active' : ''}>Features</a>
-      <a href="/#demo">Demo</a>
-      <a href="/docs" class={active === 'docs' ? 'active' : ''}>Docs</a>
-      <a href="/#roadmap">Roadmap</a>
+      <a href={import.meta.env.BASE_URL + '#features'} class={active === 'home' ? 'active' : ''}>Features</a>
+      <a href={import.meta.env.BASE_URL + '#demo'}>Demo</a>
+      <a href={import.meta.env.BASE_URL + 'docs/'} class={active === 'docs' ? 'active' : ''}>Docs</a>
+      <a href={import.meta.env.BASE_URL + '#roadmap'}>Roadmap</a>
       <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
     </nav>
-    <a class="btn btn-primary nav-cta" href="/download">Get Noctyl</a>
+    <a class="btn btn-primary nav-cta" href={import.meta.env.BASE_URL + 'download/'}>Get Noctyl</a>
   </div>
 </header>
 
@@ -29,8 +29,8 @@ const { active = 'home' } = Astro.props;
     </div>
     <div class="footer-links">
       <a href="https://github.com/saivarshithm/noctyl-touch" target="_blank" rel="noreferrer">GitHub</a>
-      <a href="/docs">Developer docs</a>
-      <a href="/download">Download</a>
+      <a href={import.meta.env.BASE_URL + 'docs/'}>Developer docs</a>
+      <a href={import.meta.env.BASE_URL + 'download/'}>Download</a>
       <a href="https://github.com/saivarshithm/noctyl-touch/blob/main/docs/plans/NOCTYL-TOUCH-MASTER-PLAN.md" target="_blank" rel="noreferrer">Plan</a>
     </div>
   </div>

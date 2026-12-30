@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import SiteChrome from '../components/SiteChrome.astro';
 
 const platforms = [
-  { name: 'Windows 10 / 11', status: 'In development', note: 'Phase 1 · Precision Touchpad (PTP) via Raw Input HID', primary: true },
+  { name: 'Windows 10 / 11', status: 'Available', note: 'x64 · Precision Touchpad', primary: true },
   { name: 'macOS', status: 'Planned', note: 'Phase 3+ · same Noctyl core, native platform adapter', primary: false },
   { name: 'Linux', status: 'Planned', note: 'Phase 3+ · libinput / evdev adapter', primary: false }
 ];
@@ -14,15 +14,16 @@ const platforms = [
     <div class="container">
       <div class="eyebrow">Free forever · no account · no subscription</div>
       <h1 class="section-title">Get Noctyl Touch.</h1>
-      <p class="section-lead">Phase 1 is being built in public. Automated builds will be published on GitHub Releases as soon as the first signed Windows installer is ready.</p>
+      <p class="section-lead">Install Noctyl Touch on a Windows 10 or 11 PC with a Precision Touchpad.</p>
 
       <div class="card hero-download">
-        <div class="pill">Windows MVP · Phase 1 in progress</div>
-        <h2>Be first to get the build</h2>
-        <p class="muted">Watch the repository or check Releases for the first installer. Source is always available to build locally.</p>
+        <div class="pill">Windows · x64</div>
+        <h2>Windows installer</h2>
+        <p class="muted">This installer is unsigned. Compare its SHA-256 hash with the published checksum before running it.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/saivarshithm/noctyl-touch/releases" target="_blank" rel="noreferrer">GitHub Releases ↗</a>
-          <a class="btn btn-ghost" href="/docs">Build from source</a>
+          <a class="btn btn-primary" href="https://github.com/saivarshithm/noctyl-touch/releases/latest/download/Noctyl-Touch-x64-setup.exe">Download for Windows</a>
+          <a class="btn btn-ghost" href="https://github.com/saivarshithm/noctyl-touch/releases/latest/download/SHA256SUMS.txt">SHA-256 checksum</a>
+          <a class="btn btn-ghost" href={import.meta.env.BASE_URL + 'docs/'}>Build from source</a>
         </div>
       </div>
 

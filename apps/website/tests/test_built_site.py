@@ -5,7 +5,8 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 DIST = Path(__file__).resolve().parents[1] / "dist"
-ORIGIN = "https://noctyl.example"
+ORIGIN = "https://saivarshithm.dev"
+BASE = "/noctyl-touch/"
 
 
 class Page(HTMLParser):
@@ -30,11 +31,12 @@ class BuiltSiteTests(unittest.TestCase):
         page = Page(DIST / route.strip("/") / "index.html")
         self.assertTrue(page.targets, f"No navigation or assets found for {route}")
         for target in page.targets:
-            url = urlsplit(urljoin(ORIGIN + route, target))
+            url = urlsplit(urljoin(ORIGIN + BASE + route.lstrip("/"), target))
             if url.netloc != urlsplit(ORIGIN).netloc:
                 continue
             with self.subTest(route=route, target=target):
-                path = DIST / unquote(url.path).lstrip("/")
+                self.assertTrue(url.path.startswith(BASE), url.path)
+                path = DIST / unquote(url.path.removeprefix(BASE))
                 if path.is_dir():
                     path = path / "index.html"
                 self.assertTrue(path.is_file(), f"Missing {path}")

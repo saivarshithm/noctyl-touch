@@ -1,0 +1,58 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify version
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected tag v<desktop version>' }
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run tauri build -- --bundles nsis -- --locked
+        working-directory: apps/desktop
+      - run: cargo test --workspace --locked
+      - name: Prepare installer and checksum
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($files.Count -ne 1) { throw 'Expected one NSIS installer' }
+          New-Item -ItemType Directory release
+          $name = 'Noctyl-Touch-x64-setup.exe'
+          Copy-Item $files[0].FullName "release/$name"
+          $hash = (Get-FileHash "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content release/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: release/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Noctyl Touch $GITHUB_REF_NAME" \
+            --notes "Windows 10/11 x64. Requires a Precision Touchpad for gesture control. This installer is unsigned. Verify its SHA-256 against SHA256SUMS.txt." \
+            Noctyl-Touch-x64-setup.exe SHA256SUMS.txt

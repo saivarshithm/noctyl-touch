@@ -203,7 +203,7 @@ mod win {
                 false
             }
             "system.brightness" => {
-                slide_delta.is_some_and(adjust_brightness)
+                slide_delta.is_some_and(|delta| crate::panel::adjust(delta).unwrap_or_else(|| adjust_brightness(delta)))
             }
             _ => {
                 let combo = match action_id {

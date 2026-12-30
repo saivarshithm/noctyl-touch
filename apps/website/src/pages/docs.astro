@@ -58,13 +58,9 @@ cd apps/desktop &amp;&amp; npm install &amp;&amp; npm run tauri dev</code></pre>
 
       <div class="doc-grid">
         <article class="card doc-card">
-          <span class="tag">DESIGN SYSTEM</span>
-          <h2>Exactly three colors</h2>
-          <div class="swatches">
-            <div><i style="background:#0D1117"></i><strong>Obsidian</strong><code>#0D1117</code></div>
-            <div><i style="background:#B8FF3C"></i><strong>Volt Lime</strong><code>#B8FF3C</code></div>
-            <div><i style="background:#F2F5F7"></i><strong>Cloud</strong><code>#F2F5F7</code></div>
-          </div>
+          <span class="tag">TRY IT</span>
+          <h2>Test a gesture</h2>
+          <p class="muted">Open Gestures and start a test session. Hold Right Ctrl and slide along an edge. The preview shows what Noctyl recognizes while action dispatch is paused.</p>
         </article>
         <article class="card doc-card">
           <span class="tag">PRIVACY &amp; LICENSE</span>
@@ -86,17 +82,17 @@ cd apps/desktop &amp;&amp; npm install &amp;&amp; npm run tauri dev</code></pre>
   .doc-card p, .doc-card li { color: var(--cloud-72); line-height: 1.75; font-size: 14px; }
   .doc-card ul { padding-left: 18px; }
   .doc-card li + li { margin-top: 8px; }
-  .tag { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--lime); }
-  .doc-card a { color: var(--lime); text-decoration: underline; text-underline-offset: 3px; }
+  .tag { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--accent); }
+  .doc-card a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
   pre { background: rgba(0,0,0,0.28); border: 1px solid var(--border); border-radius: 12px; padding: 16px; overflow: auto; }
   pre code { font-size: 12px; line-height: 1.75; color: var(--cloud); }
   .cmd-list { display: grid; gap: 8px; margin: 18px 0; }
-  .cmd-row { display: grid; grid-template-columns: minmax(0, 380px) 1fr; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(242,245,247,0.03); border: 1px solid rgba(242,245,247,0.06); }
-  .cmd-row code { color: var(--lime); font-size: 12px; }
+  .cmd-row { display: grid; grid-template-columns: minmax(0, 380px) 1fr; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); }
+  .cmd-row code { color: var(--accent); font-size: 12px; }
   .cmd-row span { color: var(--cloud-72); font-size: 13px; }
   .swatches { display: grid; gap: 10px; }
   .swatches div { display: flex; align-items: center; gap: 12px; }
-  .swatches i { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(242,245,247,0.18); display: inline-block; }
+  .swatches i { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); display: inline-block; }
   .swatches strong { font-size: 14px; min-width: 110px; }
   .swatches code { color: var(--cloud-55); font-size: 12px; }
   @media (max-width: 860px) { .doc-grid, .cmd-row { grid-template-columns: 1fr; } }

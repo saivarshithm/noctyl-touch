@@ -50,9 +50,9 @@ impl Default for AppConfig {
             version: 1,
             app_name: "Noctyl Touch".to_string(),
             theme: ThemeConfig {
-                obsidian: "#0D1117".to_string(),
-                volt_lime: "#B8FF3C".to_string(),
-                cloud: "#F2F5F7".to_string(),
+                obsidian: "#000000".to_string(),
+                volt_lime: "#ffffff".to_string(),
+                cloud: "#ffffff".to_string(),
             },
             engine: EngineConfig {
                 enabled: true,

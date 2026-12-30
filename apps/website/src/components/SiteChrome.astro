@@ -5,7 +5,7 @@ const { active = 'home' } = Astro.props;
 <header class="site-header">
   <div class="container nav">
     <a class="brand" href={import.meta.env.BASE_URL}>
-      <span class="brand-mark" aria-hidden="true"></span>
+      <img class="brand-mark" src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" />
       <span class="brand-text"><strong>NOCTYL</strong><small>TOUCH</small></span>
     </a>
     <nav class="nav-links">
@@ -37,17 +37,17 @@ const { active = 'home' } = Astro.props;
 </footer>
 
 <style>
-  .site-header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px); background: rgba(13,17,23,0.72); border-bottom: 1px solid rgba(242,245,247,0.06); }
+  .site-header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px); background: rgba(0,0,0,0.72); border-bottom: 1px solid rgba(255,255,255,0.06); }
   .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; }
   .brand { display: inline-flex; align-items: center; gap: 12px; }
-  .brand-mark { width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(184,255,60,0.35); background: linear-gradient(180deg, rgba(184,255,60,0.18), rgba(184,255,60,0.04)); box-shadow: 0 0 20px rgba(184,255,60,0.1); }
+  .brand-mark { width: 36px; height: 36px; }
   .brand-text { display: flex; flex-direction: column; line-height: 1; }
   .brand-text strong { font-family: "Space Grotesk", sans-serif; letter-spacing: 0.16em; font-size: 16px; }
   .brand-text small { margin-top: 4px; font-size: 10px; letter-spacing: 0.28em; color: var(--cloud-55); }
   .nav-links { display: flex; gap: 20px; color: var(--cloud-72); font-size: 14px; }
-  .nav-links a:hover, .nav-links a.active { color: var(--lime); }
+  .nav-links a:hover, .nav-links a.active { color: var(--accent); }
   .nav-cta { padding: 10px 14px; }
-  .footer { padding: 28px 0 44px; border-top: 1px solid rgba(242,245,247,0.06); }
+  .footer { padding: 28px 0 44px; border-top: 1px solid rgba(255,255,255,0.06); }
   .footer-inner { display: flex; justify-content: space-between; gap: 20px; align-items: flex-end; }
   .foot-brand { margin-bottom: 10px; }
   .footer-links { display: flex; gap: 18px; color: var(--cloud-72); font-size: 14px; }

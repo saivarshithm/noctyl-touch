@@ -82,8 +82,8 @@ struct ActiveContact {
     last_t_ms: u64,
     path: Vec<(f32, f32)>,
     locked_trigger: Option<Trigger>,
-    emitted: bool,
     pending_delta: f32,
+    emitted_at: Option<u64>,
 }
 
 impl ActiveContact {
@@ -98,8 +98,8 @@ impl ActiveContact {
             last_t_ms: t_ms,
             path: vec![(contact.x, contact.y)],
             locked_trigger: None,
-            emitted: false,
             pending_delta: 0.0,
+            emitted_at: None,
         }
     }
 
@@ -217,9 +217,15 @@ impl GestureEngine {
                 let continuous = matches!(binding.action_id.as_str(), "media.volume" | "system.brightness");
                 active.pending_delta += delta;
                 // Preserve sub-step movement on high-rate pads. Shortcuts fire once per stroke.
-                if !active.emitted || (continuous && active.pending_delta.abs() >= self.cfg.min_slide_delta.max(0.01)) {
+                let interval = match binding.action_id.as_str() {
+                    "system.brightness" => 75,
+                    "media.volume" => 24,
+                    _ => 0,
+                };
+                let ready = active.emitted_at.is_none_or(|t| frame.t_ms.saturating_sub(t) >= interval);
+                if ready && (active.emitted_at.is_none() || (continuous && active.pending_delta.abs() >= self.cfg.min_slide_delta.max(0.01))) {
+                    active.emitted_at = Some(frame.t_ms);
                     let delta = std::mem::take(&mut active.pending_delta);
-                    active.emitted = true;
                     out.push(EngineEvent::EdgeSlide {
                         binding_id: binding.id.clone(),
                         action_id: binding.action_id.clone(),
@@ -600,8 +606,8 @@ mod tests {
         // Repeated Down frames (typical PTP HID stream) must not reset the stroke.
         let _ = engine.process_frame(&frame(0, ContactPhase::Down, 0.98, 0.80));
         let _ = engine.process_frame(&frame(8, ContactPhase::Down, 0.98, 0.70));
-        let first = engine.process_frame(&frame(16, ContactPhase::Down, 0.98, 0.60));
-        let second = engine.process_frame(&frame(24, ContactPhase::Down, 0.98, 0.40));
+        let first = engine.process_frame(&frame(32, ContactPhase::Down, 0.98, 0.60));
+        let second = engine.process_frame(&frame(56, ContactPhase::Down, 0.98, 0.40));
         assert!(first.iter().any(|e| matches!(
             e,
             EngineEvent::EdgeSlide {
@@ -618,7 +624,7 @@ mod tests {
             e,
             EngineEvent::EdgeSlide { value, .. } if *value > 0.5
         )));
-        let release = engine.process_frame(&frame(32, ContactPhase::Up, 0.98, 0.40));
+        let release = engine.process_frame(&frame(64, ContactPhase::Up, 0.98, 0.40));
         assert!(!release.iter().any(|e| matches!(e, EngineEvent::Tap { .. })));
     }
 

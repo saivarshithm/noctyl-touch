@@ -196,6 +196,11 @@ fn persist_config(config: &AppConfig) -> Result<PathBuf, ApiError> {
     Ok(path)
 }
 
+fn show_feedback(enabled: bool, preview: bool, gesture: &EngineEvent) -> bool {
+    // Windows already displays the volume flyout when media keys are sent.
+    enabled && (preview || !matches!(gesture, EngineEvent::EdgeSlide { action_id, .. } if action_id == "media.volume"))
+}
+
 impl AppState {
     pub fn new() -> Self {
         let mut config = load_config();
@@ -375,6 +380,7 @@ impl AppState {
             }
         }
         let app = inner.app_handle.clone();
+        let preview = inner.test_session.is_some();
         let overlay = inner.config.overlay.clone();
         drop(inner);
         if let Some(app) = app {
@@ -383,7 +389,7 @@ impl AppState {
                 return;
             }
             let _ = app.emit("noctyl://gesture-event", gesture);
-            if overlay.enabled {
+            if show_feedback(overlay.enabled, preview, gesture) {
                 let (label, value) = match gesture {
                     EngineEvent::EdgeSlide { action_id, value, .. } => (action_id.clone(), Some(*value)),
                     EngineEvent::Tap { action_id, .. } => (action_id.clone(), None),
@@ -870,6 +876,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_one_overlay_for_volume() {
+        let slide = |id: &str| EngineEvent::EdgeSlide {
+            binding_id: "edge".into(), action_id: id.into(), edge: noctyl_core::Edge::Right,
+            delta: 0.05, value: 0.5,
+        };
+        assert!(!show_feedback(true, false, &slide("media.volume")));
+        assert!(show_feedback(true, true, &slide("media.volume")));
+        assert!(show_feedback(true, false, &slide("system.brightness")));
+        assert!(!show_feedback(false, true, &slide("media.volume")));
+    }
 
     #[test]
     fn imported_empty_profiles_recover_global_selection() {

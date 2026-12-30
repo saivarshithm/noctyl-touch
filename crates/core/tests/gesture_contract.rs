@@ -343,7 +343,7 @@ fn slow_volume_motion_accumulates_after_lock() {
     e.process_frame(&frame(10, Move, 0.98, 0.7));
     let mut events = Vec::new();
     for i in 1..=6 {
-        events.extend(e.process_frame(&frame(10 + i, Move, 0.98, 0.7 - i as f32 * 0.002)));
+        events.extend(e.process_frame(&frame(10 + i * 5, Move, 0.98, 0.7 - i as f32 * 0.002)));
     }
     assert!(matches!(events.as_slice(),[EngineEvent::EdgeSlide{delta,..}] if *delta >= 0.01));
 }
@@ -357,4 +357,39 @@ fn tiny_v_shaped_jitter_is_ignored() {
         )
         .is_empty()
     );
+}
+
+#[test]
+fn high_rate_reports_obey_each_slider_budget_and_preserve_distance() {
+    for (x, interval) in [(0.98, 24u64), (0.02, 75u64)] {
+        let mut e = engine(zone(1, 4));
+        e.process_frame(&frame(0, Down, x, 0.8));
+        let mut times = vec![];
+        let mut travel = 0.0;
+        for t in 0..=interval * 3 {
+            let events = e.process_frame(&frame(t + 1, Move, x, 0.75 - t as f32 * 0.002));
+            for event in events {
+                let EngineEvent::EdgeSlide { delta, .. } = event else {
+                    panic!("unexpected action")
+                };
+                times.push(t);
+                travel += delta;
+            }
+        }
+        assert_eq!(times, [0, interval, interval * 2, interval * 3]);
+        assert!((travel - (0.05 + interval as f32 * 0.006)).abs() < 0.001);
+        assert!(e.process_frame(&TouchFrame::new(300)).is_empty());
+    }
+}
+
+#[test]
+fn edge_tap_and_stationary_jitter_cannot_adjust_volume() {
+    let mut e = engine(zone(1, 4));
+    for i in 0..100 {
+        assert!(
+            e.process_frame(&frame(i, Down, 0.98, 0.5 + (i % 3) as f32 * 0.003))
+                .is_empty()
+        );
+    }
+    assert!(e.process_frame(&frame(101, Up, 0.98, 0.50)).is_empty());
 }

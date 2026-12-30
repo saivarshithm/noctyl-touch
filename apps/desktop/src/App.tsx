@@ -113,7 +113,6 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>(FALLBACK_PROFILE);
   const [actions, setActions] = useState<ActionDefinition[]>(FALLBACK_ACTIONS);
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [hud, setHud] = useState<{ action: string; value: number }>({ action: "Volume", value: 62 });
   const [lastGesture, setLastGesture] = useState<string>("Waiting for input");
   const [toast, setToast] = useState<string>("");
   const [zones, setZones] = useState(4);
@@ -155,7 +154,6 @@ export default function App() {
       onEngineState: setEngine,
       onGestureEvent: (event: GestureEvent) => {
         if (event.type === "edge_slide" && typeof event.value === "number") {
-          setHud({ action: String(event.action_id), value: Math.round(event.value * 100) });
           setLastGesture(`${String(event.edge ?? "edge")} edge slide · ${Math.round(event.value * 100)}%`);
         } else if (event.type === "tap") {
           setLastGesture(`Tap · ${String(event.action_id ?? "")}`);
@@ -163,18 +161,13 @@ export default function App() {
           setLastGesture(`Draw · ${String(event.gesture_id ?? "")} (${Number(event.score ?? 0).toFixed(2)})`);
         }
       },
-      onActionFired: (event) => {
-        void api.statsGetSummary().then(setStats).catch(() => {});
-        if (typeof event.value === "number" && event.action_id === "media.volume") {
-          setHud({ action: "Volume", value: Math.round(event.value * 100) });
-        }
-      },
+      onActionFired: () => { void api.statsGetSummary().then(setStats).catch(() => {}); },
       onDeviceChanged: () => void api.deviceGetStatus().then(setDevice).catch(() => {}),
     });
   }, [refreshAll]);
 
   const pageTitle = useMemo(() => NAV.find((n) => n.key === nav)?.label ?? "Overview", [nav]);
-  const statusColor = engine.enabled ? "var(--lime)" : "rgba(242,245,247,0.35)";
+  const statusColor = engine.enabled ? "var(--accent)" : "rgba(255,255,255,0.35)";
   const activationKey = config?.engine.activation_key ?? engine.activation_key ?? "RightCtrl";
 
   const toggleEnabled = async () => {
@@ -327,11 +320,8 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brandMark" aria-hidden="true"><span /></div>
-          <div>
-            <div className="brandName">NOCTYL</div>
-            <div className="brandSub">TOUCH</div>
-          </div>
+          <img src="/noctyl.svg" width="36" height="36" alt="" />
+          <strong>Noctyl Touch</strong>
         </div>
 
         <nav className="nav">
@@ -339,32 +329,31 @@ export default function App() {
             <button
               key={item.key}
               className={`navItem ${nav === item.key ? "active" : ""}`}
-              onClick={() => setNav(item.key)}
+              onClick={() => { setSearch(""); setNav(item.key); }}
             >
               <span className="navDot" aria-hidden="true" />
               <span className="navLabelWrap">
                 <span className="navLabel">{item.label}</span>
-                <span className="navHint">{item.hint}</span>
+
               </span>
             </button>
           ))}
         </nav>
 
         <div className="sidebarFoot">
-          <div className="pillFree">Free Edition</div>
-          <div className="muted small">v0.1.0 · Rust engine</div>
-          <div className="muted small">No subscription · Local-first</div>
+          <span className="deviceLine"><i className={device.supported ? "signalDot" : "navDot"} />{device.supported ? "Touchpad connected" : isTauri() ? "Touchpad offline" : "Preview mode"}</span>
+          <span className="mono muted small">{engine.mode}</span>
         </div>
       </aside>
 
       <main className="main">
         <header className="topbar">
           <div>
-            <div className="eyebrow">Windows-first touchpad control</div>
+
             <h1 className="pageTitle">{pageTitle}</h1>
           </div>
           <div className="topbarRight">
-            <div className="search">
+            {(nav === "map" || nav === "actions") && <div className="search">
               <span className="searchIcon">/</span>
               <input
                 placeholder="Find action or binding..."
@@ -372,7 +361,7 @@ export default function App() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
+            </div>}
             <select
               className="profileSelect"
               value={engine.active_profile_id}
@@ -388,168 +377,41 @@ export default function App() {
           </div>
         </header>
 
-        {toast && <div className="statusPill" style={{ marginBottom: 14 }}><span className="limeDot" />{toast}</div>}
+        {toast && <div className="statusPill" style={{ marginBottom: 14 }}><span className="signalDot" />{toast}</div>}
 
         {nav === "overview" && (
           <>
-            <section className="heroGrid">
-              <div className="card heroCard">
-                <div className="heroGlow" aria-hidden="true" />
-                <div className="cardHead">
-                  <div>
-                    <div className="eyebrow">Noctyl Touch</div>
-                    <h2 className="heroTitle">Your touchpad, reforged.</h2>
-                    <p className="heroText">
-                      Hold <span className="keycap">{activationKey} (hold)</span> to turn your touchpad into a fast
-                      control surface. Release to return to normal instantly.
-                    </p>
-                  </div>
-                  <div className="statusPills">
-                    <span className="statusPill">
-                      <span className="limeDot" />
-                      {device.supported ? "Precision touchpad ready" : "No PTP detected"}
-                    </span>
-                    <span className="statusPill">Mode: {engine.mode}</span>
-                    <span className="statusPill">No account</span>
-                  </div>
-                </div>
-                <div className="heroMeta">
-                  <div className="metaBlock">
-                    <div className="metaLabel">Activation</div>
-                    <div className="metaValue">{activationKey} (hold)</div>
-                  </div>
-                  <div className="metaBlock">
-                    <div className="metaLabel">Active profile</div>
-                    <div className="metaValue">{profile.name}</div>
-                  </div>
-                  <div className="metaBlock">
-                    <div className="metaLabel">Device</div>
-                    <div className="metaValue" title={device.name}>{device.supported ? "HID connected" : "Not detected"}</div>
-                  </div>
-                  <div className="metaBlock">
-                    <div className="metaLabel">Last gesture</div>
-                    <div className="metaValue">{lastGesture}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="statsCol">
-                <div className="card statCard">
-                  <div className="statLabel">Gestures logged</div>
-                  <div className="statValue">{stats.gestures_today}</div>
-                  <div className="statDelta">Local-only · no telemetry</div>
-                </div>
-                <div className="card statCard">
-                  <div className="statLabel">Most used action</div>
-                  <div className="statValue small">{stats.most_used_action}</div>
-                  <div className="statDelta">{stats.top_action_count} triggers</div>
-                </div>
-                <div className="card statCard">
-                  <div className="statLabel">Performance</div>
-                  <div className="statValue small">&lt;1% CPU</div>
-                  <div className="statDelta">Event-driven Raw Input</div>
-                </div>
-              </div>
-            </section>
-
-            <section className="contentGrid">
-              <div className="card mapCard">
+            <section className="workspace">
+              <div className="padPanel">
                 <div className="sectionHead">
-                  <div>
-                    <div className="eyebrow">Live preview</div>
-                    <h3>Touchpad map</h3>
-                  </div>
-                  <div className="muted small">Hold modifier to activate · Release to return</div>
+                  <h3>{profiles.find(p => p.id === engine.effective_profile_id)?.name ?? profile.name}</h3>
+                  <button className="ghostBtn smallBtn" onClick={() => setNav("map")}>Edit map ↗</button>
                 </div>
-                <div className="touchpadWrap">
-                  <div className="touchpad">
-                    <div className="edge edgeTop">top zones</div>
-                    <div className="edge edgeLeft"><span>brightness</span></div>
-                    <div className="edge edgeRight"><span>volume</span></div>
-                    <div className="edge edgeBottom">optional edge</div>
-                    <div className="corner tl" title="Task View" />
-                    <div className="corner tr" title="Screenshot" />
-                    <div className="corner bl" title="Show Desktop" />
-                    <div className="corner br" title="Lock" />
-                    <div className="padCenter">
-                      <div className="padGrid">
-                        {["Prev", "Play/Pause", "Next", "Mute"].map((b) => (
-                          <div key={b} className="padZone">{b}</div>
-                        ))}
-                      </div>
-                      <div className="drawArea">
-                        <svg viewBox="0 0 220 120" className="gestureSvg" aria-hidden="true">
-                          <path d="M25 85 C 45 20, 95 20, 120 60 S 185 105, 195 35" />
-                        </svg>
-                        <div className="drawLabel">Draw gesture area</div>
-                        <div className="drawSub">1-stroke · v, z, circle templates · trigger action</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mapLegend">
-                    <span><i className="dot lime" /> Active / mapped</span>
-                    <span><i className="dot cloud" /> Available</span>
-                    <span><i className="dot dim" /> Disabled</span>
+                <div className={engine.armed ? "surface armed" : "surface"}>
+                  {profile.bindings.filter(b => b.enabled && b.trigger.type === "edge_slide").map(b =>
+                    b.trigger.type === "edge_slide" && <span className={"rail " + b.trigger.edge} key={b.id}>
+                      {actions.find(a => a.id === b.action_id)?.label ?? b.action_id.split(".").pop()}
+                    </span>)}
+                  <div className="surfacePrompt">
+                    <kbd>{activationKey.replace(/(Left|Right)/,"$1 ")}</kbd>
+                    <span>{engine.armed ? "Listening for gestures" : engine.enabled ? "Hold to activate" : "Controls paused"}</span>
                   </div>
                 </div>
+                <div className="readout" aria-live="polite">{lastGesture}</div>
               </div>
-
-              <div className="card actionsCard">
-                <div className="sectionHead">
-                  <div>
-                    <div className="eyebrow">Quick mappings</div>
-                    <h3>Active bindings</h3>
-                  </div>
-                  <button className="ghostBtn smallBtn" onClick={() => setNav("map")}>Edit map</button>
-                </div>
-                <div className="actionList">
-                  {profile.bindings.slice(0, 6).map((b) => (
-                    <div className="actionRow" key={b.id}>
-                      <div>
-                        <div className="actionTrigger">{triggerLabel(b.trigger)}</div>
-                        <div className="actionLabel">{b.action_id}</div>
-                      </div>
-                      <code className="keycap mono">{b.enabled ? "ON" : "OFF"}</code>
-                    </div>
-                  ))}
-                </div>
-                <div className="hudPreview">
-                  <div className="hudLabel">Live HUD preview</div>
-                  <div className="hudPill">
-                    <span className="limeDot" />
-                    <span>{hud.action}</span>
-                    <div className="hudBar"><div className="hudFill" style={{ width: `${hud.value}%` }} /></div>
-                    <span className="mono">{hud.value}%</span>
-                  </div>
-                </div>
-              </div>
+              <aside className="mappingList">
+                <h3>Bindings</h3>
+                {profile.bindings.map(b => <button className="mapping" key={b.id} onClick={() => setNav("map")}>
+                  <span>{triggerLabel(b.trigger)}</span>
+                  <strong>{b.enabled ? actions.find(a => a.id === b.action_id)?.label ?? b.action_id.split(".").pop() : "Off"}</strong>
+                </button>)}
+                <button className="ghostBtn smallBtn" onClick={() => setNav("gestures")}>Train a gesture</button>
+              </aside>
             </section>
-
-            <section className="card presetsCard">
-              <div className="sectionHead">
-                <div>
-                  <div className="eyebrow">Profiles</div>
-                  <h3>Presets built for speed</h3>
-                </div>
-                <div className="muted small">Current input profile · {profiles.find(p => p.id === (engine.effective_profile_id ?? engine.active_profile_id))?.name ?? profile.name}</div>
-              </div>
-              <div className="presetGrid">
-                {profiles.map((p) => (
-                  <button
-                    className={`preset ${p.id === engine.active_profile_id ? "active" : ""}`}
-                    key={p.id}
-                    onClick={() => void selectProfile(p.id)}
-                  >
-                    <div className="presetTop">
-                      <span className="presetName">{p.name}</span>
-                      {p.id === engine.active_profile_id && <span className="presetBadge">Active</span>}
-                    </div>
-                    <div className="presetDesc">
-                      {p.is_global ? "Global default" : "Custom profile"} · {p.binding_count} bindings
-                    </div>
-                  </button>
-                ))}
-              </div>
+            <section className="summary">
+              <div>Actions today<strong>{stats.gestures_today}</strong></div>
+              <div>Most used<strong>{stats.most_used_action || "—"}</strong></div>
+              <div>All actions<strong>{stats.total_events}</strong></div>
             </section>
           </>
         )}
@@ -600,7 +462,7 @@ export default function App() {
                       {actions.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
                     </select>
                     <button className={`toggle ${b.enabled ? "on" : ""}`} onClick={() => void toggleBinding(b)}>
-                      <span className="toggleDot" style={{ background: b.enabled ? "var(--lime)" : "rgba(242,245,247,0.35)" }} />
+                      <span className="toggleDot" style={{ background: b.enabled ? "var(--accent)" : "rgba(255,255,255,0.35)" }} />
                       {b.enabled ? "On" : "Off"}
                     </button>
                     <button className="ghostBtn smallBtn" onClick={() => void deleteBinding(b)}>Delete</button>
@@ -772,7 +634,7 @@ export default function App() {
                   {[...new Set([300, 600, 1000, config?.overlay.duration_ms ?? 300])].map(v => <option key={v} value={v}>{v} ms</option>)}
                 </select></label>
                 <button className={`toggle ${config?.overlay.enabled ?? true ? "on" : ""}`} onClick={() => void updateConfig({ overlay_enabled: !(config?.overlay.enabled ?? true) })}>
-                  <span className="toggleDot" style={{ background: (config?.overlay.enabled ?? true) ? "var(--lime)" : "rgba(242,245,247,0.35)" }} />
+                  <span className="toggleDot" style={{ background: (config?.overlay.enabled ?? true) ? "var(--accent)" : "rgba(255,255,255,0.35)" }} />
                   {(config?.overlay.enabled ?? true) ? "On" : "Off"}
                 </button>
               </div>
@@ -782,7 +644,7 @@ export default function App() {
                   <div className="actionLabel">Event-driven Raw Input with no polling loop</div>
                 </div>
                 <button className={`toggle ${config?.engine.low_resource_mode ?? true ? "on" : ""}`} onClick={() => void updateConfig({ low_resource_mode: !(config?.engine.low_resource_mode ?? true) })}>
-                  <span className="toggleDot" style={{ background: (config?.engine.low_resource_mode ?? true) ? "var(--lime)" : "rgba(242,245,247,0.35)" }} />
+                  <span className="toggleDot" style={{ background: (config?.engine.low_resource_mode ?? true) ? "var(--accent)" : "rgba(255,255,255,0.35)" }} />
                   {(config?.engine.low_resource_mode ?? true) ? "On" : "Off"}
                 </button>
               </div>

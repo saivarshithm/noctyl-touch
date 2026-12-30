@@ -5,6 +5,8 @@
 //! - Windows SendInput action execution
 
 pub mod actions;
+#[cfg(windows)]
+mod panel;
 pub mod hid_report;
 #[cfg(windows)]
 pub mod raw_input;

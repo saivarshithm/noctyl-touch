@@ -28,7 +28,7 @@ pub mod win {
         CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
         HC_ACTION, HHOOK, HWND_MESSAGE, KBDLLHOOKSTRUCT, MSG, PostQuitMessage,
         PostThreadMessageW, RegisterClassW, SetWindowsHookExW, TranslateMessage,
-        UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_INPUT, WNDCLASSW,
+        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MOUSEMOVE, WM_INPUT, WNDCLASSW,
     };
     use windows::core::PCWSTR;
 
@@ -88,7 +88,34 @@ pub mod win {
         unsafe { CallNextHookEx(None, ncode, wparam, lparam) }
     }
 
+    // Windows promotes touchpad movement to mouse movement. Limit suppression
+    // to a fresh, armed single-contact report; a missing lift must expire.
+    thread_local! {
+        static LAST_TIP: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    }
+
+    fn suppress_move(message: u32, elapsed: Option<std::time::Duration>) -> bool {
+        message == WM_MOUSEMOVE && elapsed.is_some_and(|age| age < std::time::Duration::from_millis(80))
+    }
+
+    unsafe extern "system" fn pointer_hook(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
+        if code as u32 == HC_ACTION && suppress_move(message.0 as u32, LAST_TIP.get().map(|t| t.elapsed())) {
+            return LRESULT(1);
+        }
+        unsafe { CallNextHookEx(None, code, message, data) }
+    }
+
+    #[test]
+    fn motion_filter_expires_and_never_swallows_clicks() {
+        use std::time::Duration;
+        assert!(!suppress_move(WM_MOUSEMOVE,None));
+        assert!(suppress_move(WM_MOUSEMOVE,Some(Duration::from_millis(79))));
+        assert!(!suppress_move(WM_MOUSEMOVE,Some(Duration::from_millis(80))));
+        assert!(!suppress_move(windows::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP,Some(Duration::ZERO)));
+    }
+
     fn set_armed(armed: bool) {
+        if !armed { LAST_TIP.set(None); }
         RUNTIME.with(|cell| {
             let mut state = cell.borrow_mut();
             let Some(rt) = state.as_mut() else { return; };
@@ -233,6 +260,7 @@ pub mod win {
                 match device.decode(report, t) {
                     Some(Report::Frame(frame)) => on_touch_frame(frame),
                     Some(Report::Cancel) => RUNTIME.with(|r| {
+                        LAST_TIP.set(None);
                         if let Some(rt) = r.borrow_mut().as_mut() { rt.engine.cancel_contact(); }
                     }),
                     None => {}
@@ -250,6 +278,7 @@ pub mod win {
             let mut state = cell.borrow_mut();
             let Some(rt) = state.as_mut() else { return; };
             if rt.engine.mode() != EngineMode::Armed { return; }
+            LAST_TIP.set((frame.active_count() == 1).then(std::time::Instant::now));
             if !rt.preview && rt.profiles.iter().any(|p| p.enabled && !p.app_matchers.is_empty()) {
                 let foreground = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
                 if rt.foreground != Some(foreground) {
@@ -484,6 +513,13 @@ pub mod win {
                     return;
                 };
 
+                let pointer = SetWindowsHookExW(WH_MOUSE_LL, Some(pointer_hook), Some(hinst), 0);
+                let Ok(pointer) = pointer else {
+                    let _ = UnhookWindowsHookEx(hook);
+                    let _ = ready_tx.send(Err(std::io::Error::other("Mouse movement filter unavailable")));
+                    return;
+                };
+
                 // Any commands sent before the loop started are drained first.
                 RUNTIME.with(|cell| {
                     let mut engine = GestureEngine::new(profile.clone(), Profile::sample_actions());
@@ -513,6 +549,7 @@ pub mod win {
                     DispatchMessageW(&msg);
                 }
 
+                let _ = UnhookWindowsHookEx(pointer);
                 let _ = UnhookWindowsHookEx(hook);
                 RUNTIME.with(|cell| *cell.borrow_mut() = None);
                 HOOK_STATE.with(|cell| *cell.borrow_mut() = None);

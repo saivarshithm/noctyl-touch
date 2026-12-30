@@ -23,7 +23,7 @@ export default function Hud() {
 
   return (
     <div className="hudWindow">
-      <span className="limeDot" />
+      <span className="signalDot" />
       <span className="hudWindowLabel">{payload.label}</span>
       {payload.value !== undefined && <strong>{Math.round(payload.value * 100)}%</strong>}
     </div>

@@ -57,7 +57,7 @@ export function GestureTrainer({ profile, actions, save }: {
       onPointerCancel={() => { pointer.current = null; setPoints([]); }}
       onPointerUp={e => { if (pointer.current === e.pointerId) pointer.current = null; }}>
       <polyline points={points.map(([x,y]) => `${x*100},${y*100}`).join(" ")} fill="none"
-        stroke="var(--lime)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        stroke="var(--accent)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
     </svg>
     <label>Action <select value={action} onChange={e => setAction(e.target.value)}>
       {actions.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}

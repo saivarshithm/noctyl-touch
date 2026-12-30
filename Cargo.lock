@@ -1710,7 +1710,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "noctyl_core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "noctyl_desktop_tauri"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "noctyl_core",
  "noctyl_platform_windows",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "noctyl_platform_windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "noctyl_core",
  "serde",

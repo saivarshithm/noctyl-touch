@@ -14,7 +14,7 @@ const {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#0D1117" />
+    <meta name="theme-color" content="#000000" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
@@ -32,16 +32,16 @@ const {
 
 <style is:global>
   :root {
-    --obsidian: #0D1117;
-    --lime: #B8FF3C;
-    --cloud: #F2F5F7;
-    --cloud-04: rgba(242,245,247,0.04);
-    --cloud-06: rgba(242,245,247,0.06);
-    --cloud-08: rgba(242,245,247,0.08);
-    --cloud-10: rgba(242,245,247,0.10);
-    --cloud-55: rgba(242,245,247,0.55);
-    --cloud-72: rgba(242,245,247,0.72);
-    --border: rgba(242,245,247,0.10);
+    --obsidian: #000000;
+    --accent: #ffffff;
+    --cloud: #ffffff;
+    --cloud-04: rgba(255,255,255,0.04);
+    --cloud-06: rgba(255,255,255,0.06);
+    --cloud-08: rgba(255,255,255,0.08);
+    --cloud-10: rgba(255,255,255,0.10);
+    --cloud-55: rgba(255,255,255,0.55);
+    --cloud-72: rgba(255,255,255,0.72);
+    --border: rgba(255,255,255,0.10);
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -68,14 +68,14 @@ const {
   }
   .btn:hover { transform: translateY(-1px); }
   .btn-primary {
-    background: var(--lime); color: #0D1117; border-color: var(--lime);
-    box-shadow: 0 10px 30px rgba(184,255,60,0.18);
+    background: var(--accent); color: #000000; border-color: var(--accent);
+    box-shadow: 0 10px 30px rgba(255,255,255,0.18);
   }
-  .btn-primary:hover { box-shadow: 0 14px 36px rgba(184,255,60,0.26); }
-  .btn-ghost { background: rgba(242,245,247,0.04); color: var(--cloud); }
-  .btn-ghost:hover { background: rgba(242,245,247,0.08); border-color: rgba(242,245,247,0.18); }
+  .btn-primary:hover { box-shadow: 0 14px 36px rgba(255,255,255,0.26); }
+  .btn-ghost { background: rgba(255,255,255,0.04); color: var(--cloud); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.18); }
   .card {
-    background: linear-gradient(180deg, rgba(242,245,247,0.055), rgba(242,245,247,0.025));
+    background: linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.025));
     border: 1px solid var(--border);
     border-radius: 20px;
   }

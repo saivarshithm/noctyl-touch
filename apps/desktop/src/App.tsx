@@ -183,6 +183,7 @@ export default function App() {
     try {
       const result = await api.engineSetEnabled(next);
       setEngine(result);
+      if (!result.enabled) setTestSession(null);
     } catch (err) {
       notify(String(err));
     }
@@ -191,6 +192,7 @@ export default function App() {
   const pauseTenMinutes = async () => {
     try {
       setEngine(await api.enginePause(600_000));
+      setTestSession(null);
       notify("Paused for 10 minutes");
     } catch (err) {
       notify(String(err));
@@ -199,6 +201,10 @@ export default function App() {
 
   const selectProfile = async (id: string) => {
     try {
+      if (testSession) {
+        await api.gestureTestStop();
+        setTestSession(null);
+      }
       await api.profilesSetActive(id);
       setProfile(await api.profilesGet(id));
       setEngine((e) => ({ ...e, active_profile_id: id }));
@@ -242,24 +248,26 @@ export default function App() {
     }
   };
 
+  const bindTrigger = async (trigger: Trigger) => {
+    const binding: Binding = {
+      id: crypto.randomUUID(), enabled: true, trigger,
+      action_id: trigger.type === "edge_slide" ? "media.volume" : actions[0]?.id ?? "media.play_pause", sensitivity: 1,
+    };
+    try {
+      const saved = await api.bindingsUpsert(profile.id, binding);
+      setProfile(p => ({...p, bindings: [...p.bindings, saved]}));
+      setProfiles(await api.profilesList());
+      notify("Binding added. Choose its action in Touchpad Map.");
+    } catch (err) {
+      notify(String(err));
+    }
+  };
+
   const addBinding = async () => {
     if (profile.bindings.some(b => b.trigger.type === "top_zone_tap" && b.trigger.zone_index === zone - 1 && b.trigger.zones === zones)) {
       notify("This zone already has a binding"); return;
     }
-    const binding: Binding = {
-      id: `top-zone-${Date.now()}`,
-      enabled: true,
-      trigger: { type: "top_zone_tap", zone_index: zone - 1, zones },
-      action_id: actions[0]?.id ?? "media.play_pause",
-      sensitivity: 1,
-    };
-    try {
-      await api.bindingsUpsert(profile.id, binding);
-      setProfile((p) => ({ ...p, bindings: [...p.bindings, binding] }));
-      notify("Binding added");
-    } catch (err) {
-      notify(String(err));
-    }
+    await bindTrigger({ type: "top_zone_tap", zone_index: zone - 1, zones });
   };
 
   const createProfile = async () => {
@@ -563,6 +571,14 @@ export default function App() {
                 <button className="ghostBtn smallBtn" onClick={() => void addBinding()}>+ Add top zone</button>
               </div>
             </div>
+            <div style={{display: "flex", flexWrap: "wrap", gap: 8}}>
+              {(["top_left", "top_right", "bottom_left", "bottom_right"] as const).map(corner =>
+                !profile.bindings.some(b => b.trigger.type === "corner_tap" && b.trigger.corner === corner) &&
+                <button key={corner} className="ghostBtn smallBtn" onClick={() => void bindTrigger({type: "corner_tap", corner})}>+ {corner.replace("_", " ")} tap</button>)}
+              {(["left", "right", "top", "bottom"] as const).map(edge =>
+                !profile.bindings.some(b => b.trigger.type === "edge_slide" && b.trigger.edge === edge) &&
+                <button key={edge} className="ghostBtn smallBtn" onClick={() => void bindTrigger({type: "edge_slide", edge})}>+ {edge} slide</button>)}
+            </div>
             <div className="actionList">
               {filteredBindings.map((b) => (
                 <div className="actionRow" key={b.id}>
@@ -576,7 +592,11 @@ export default function App() {
                       value={b.action_id}
                       onChange={(e) => void changeBindingAction(b, e.target.value)}
                     >
-                      {!actions.some((a) => a.id === b.action_id) && <option value={b.action_id}>{b.action_id}</option>}
+                      {b.trigger.type === "edge_slide" && <>
+                        <option value="media.volume">Volume</option>
+                        <option value="system.brightness">Brightness</option>
+                      </>}
+                      {!["media.volume","system.brightness"].includes(b.action_id) && !actions.some((a) => a.id === b.action_id) && <option value={b.action_id}>{b.action_id}</option>}
                       {actions.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
                     </select>
                     <button className={`toggle ${b.enabled ? "on" : ""}`} onClick={() => void toggleBinding(b)}>
@@ -628,7 +648,9 @@ export default function App() {
                     <div className="actionTrigger">Draw {id}</div>
                     <div className="actionLabel">1-stroke template · normalized path similarity ≥ 0.72</div>
                   </div>
-                  <span className="keycap mono">{id}</span>
+                  {profile.bindings.some(b => b.trigger.type === "draw_stroke" && b.trigger.gesture_id === id)
+                    ? <span className="keycap mono">Mapped</span>
+                    : <button className="ghostBtn smallBtn" onClick={() => void bindTrigger({type: "draw_stroke", gesture_id: id})}>Add binding</button>}
                 </div>
               ))}
             </div>

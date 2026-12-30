@@ -1,8 +1,8 @@
+use ContactPhase::{Down, Move, Up};
 use noctyl_core::{
     Binding, ContactPhase, Corner, Edge, EngineEvent, GestureEngine, Profile, TouchContact,
     TouchFrame, Trigger,
 };
-use ContactPhase::{Down, Move, Up};
 
 fn frame(t: u64, phase: ContactPhase, x: f32, y: f32) -> TouchFrame {
     let mut f = TouchFrame::new(t);
@@ -152,9 +152,11 @@ fn profile_change_cancels_pending_tap() {
 
 #[test]
 fn release_without_down_is_ignored() {
-    assert!(engine(zone(1, 4))
-        .process_frame(&frame(40, Up, 0.4, 0.14))
-        .is_empty());
+    assert!(
+        engine(zone(1, 4))
+            .process_frame(&frame(40, Up, 0.4, 0.14))
+            .is_empty()
+    );
 }
 
 #[test]
@@ -253,5 +255,106 @@ fn disabled_app_match_preserves_selected_profile() {
     assert_eq!(
         Profile::for_application(&[app], &global, "Editor.exe"),
         global
+    );
+}
+
+fn draw(id: &str, points: &[(f32, f32)]) -> Vec<EngineEvent> {
+    let mut e = engine(Trigger::DrawStroke {
+        gesture_id: id.into(),
+    });
+    for (i, &(x, y)) in points.iter().enumerate() {
+        e.process_frame(&frame(i as u64, Down, x, y));
+    }
+    e.process_frame(&TouchFrame::new(200))
+}
+
+#[test]
+fn ordinary_v_without_retracing() {
+    let points = [
+        (0.25, 0.25),
+        (0.375, 0.5),
+        (0.5, 0.75),
+        (0.625, 0.5),
+        (0.75, 0.25),
+    ];
+    assert!(matches!(
+        draw("v", &points).as_slice(),
+        [EngineEvent::DrawRecognized { .. }]
+    ));
+}
+
+#[test]
+fn ordinary_z_with_sparse_samples() {
+    let points = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
+    assert!(matches!(
+        draw("z", &points).as_slice(),
+        [EngineEvent::DrawRecognized { .. }]
+    ));
+}
+
+#[test]
+fn single_circle_in_either_direction() {
+    for direction in [-1.0, 1.0] {
+        let points: Vec<_> = (0..=32)
+            .map(|i| {
+                let angle = direction * std::f32::consts::TAU * i as f32 / 32.0 + 1.4;
+                (0.5 + 0.25 * angle.cos(), 0.5 + 0.25 * angle.sin())
+            })
+            .collect();
+        assert!(matches!(
+            draw("circle", &points).as_slice(),
+            [EngineEvent::DrawRecognized { .. }]
+        ));
+    }
+}
+
+#[test]
+fn perpendicular_drag_is_not_a_slide() {
+    let mut e = engine(Trigger::EdgeSlide { edge: Edge::Bottom });
+    e.process_frame(&frame(0, Down, 0.5, 0.98));
+    assert!(e.process_frame(&frame(10, Move, 0.5, 0.6)).is_empty());
+}
+
+#[test]
+fn all_zone_counts_and_positions() {
+    for count in 1..=8 {
+        for index in 0..count {
+            let x = (index as f32 + 0.5) / count as f32;
+            assert_tap(
+                &tap(&mut engine(zone(index, count)), x, 0.14, 50),
+                zone(index, count),
+            );
+        }
+    }
+}
+
+#[test]
+fn single_shortcut_per_slide() {
+    let mut e = engine(Trigger::EdgeSlide { edge: Edge::Bottom });
+    e.process_frame(&frame(0, Down, 0.3, 0.98));
+    assert_eq!(e.process_frame(&frame(10, Move, 0.5, 0.98)).len(), 1);
+    assert!(e.process_frame(&frame(20, Move, 0.7, 0.98)).is_empty());
+}
+
+#[test]
+fn slow_volume_motion_accumulates_after_lock() {
+    let mut e = engine(zone(0, 4));
+    e.process_frame(&frame(0, Down, 0.98, 0.8));
+    e.process_frame(&frame(10, Move, 0.98, 0.7));
+    let mut events = Vec::new();
+    for i in 1..=6 {
+        events.extend(e.process_frame(&frame(10 + i, Move, 0.98, 0.7 - i as f32 * 0.002)));
+    }
+    assert!(matches!(events.as_slice(),[EngineEvent::EdgeSlide{delta,..}] if *delta >= 0.01));
+}
+
+#[test]
+fn tiny_v_shaped_jitter_is_ignored() {
+    assert!(
+        draw(
+            "v",
+            &[(0.49, 0.49), (0.495, 0.5), (0.5, 0.51), (0.51, 0.49)]
+        )
+        .is_empty()
     );
 }

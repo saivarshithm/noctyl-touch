@@ -83,6 +83,7 @@ struct ActiveContact {
     path: Vec<(f32, f32)>,
     locked_trigger: Option<Trigger>,
     emitted: bool,
+    pending_delta: f32,
 }
 
 impl ActiveContact {
@@ -98,6 +99,7 @@ impl ActiveContact {
             path: vec![(contact.x, contact.y)],
             locked_trigger: None,
             emitted: false,
+            pending_delta: 0.0,
         }
     }
 
@@ -212,7 +214,11 @@ impl GestureEngine {
             if let Some(binding) = self.find_binding(&Trigger::EdgeSlide { edge }) {
                 let (value, delta) =
                     edge_value_delta(edge, prev_x, prev_y, contact.x, contact.y);
-                if delta.abs() >= self.cfg.min_slide_delta || !active.emitted {
+                let continuous = matches!(binding.action_id.as_str(), "media.volume" | "system.brightness");
+                active.pending_delta += delta;
+                // Preserve sub-step movement on high-rate pads. Shortcuts fire once per stroke.
+                if !active.emitted || (continuous && active.pending_delta.abs() >= self.cfg.min_slide_delta.max(0.01)) {
+                    let delta = std::mem::take(&mut active.pending_delta);
                     active.emitted = true;
                     out.push(EngineEvent::EdgeSlide {
                         binding_id: binding.id.clone(),
@@ -272,16 +278,17 @@ impl GestureEngine {
     fn detect_edge(&self, active: &ActiveContact) -> Option<Trigger> {
         let dx = active.last_x - active.start_x;
         let dy = active.last_y - active.start_y;
-        let moved = dx.abs().max(dy.abs());
+        let vertical = dy.abs() >= dx.abs();
 
         // Edge slide takes priority when movement starts near an edge.
-        if moved > self.cfg.slide_lock_distance {
+        if vertical && dy.abs() > self.cfg.slide_lock_distance {
             if active.start_x <= self.cfg.edge_margin {
                 return Some(Trigger::EdgeSlide { edge: Edge::Left });
             }
             if active.start_x >= 1.0 - self.cfg.edge_margin {
                 return Some(Trigger::EdgeSlide { edge: Edge::Right });
             }
+        } else if !vertical && dx.abs() > self.cfg.slide_lock_distance {
             if active.start_y <= self.cfg.edge_margin {
                 return Some(Trigger::EdgeSlide { edge: Edge::Top });
             }
@@ -333,7 +340,8 @@ impl GestureEngine {
     }
 
     fn finish_draw(&self, active: ActiveContact) -> Option<EngineEvent> {
-        if active.path.len() < 4 {
+        if active.path.len() < 4 || !active.path.iter().any(|&(x,y)|
+            (x-active.start_x).abs().max((y-active.start_y).abs()) > 0.04) {
             return None;
         }
         if matches!(
@@ -357,7 +365,15 @@ impl GestureEngine {
                 let path = by_distance.get_or_insert_with(|| sample_by_distance(&active.path));
                 path_similarity(path, &sample_by_distance(points))
             } else if let Some(template) = builtin_template(gesture_id) {
-                path_similarity(&normalized, template)
+                // Retain the original templates for users accustomed to retracing strokes.
+                let path = by_distance.get_or_insert_with(|| sample_by_distance(&active.path));
+                let single = match gesture_id.as_str() {
+                    "v" => path_similarity(path, &sample_by_distance(&[(0.,0.),(0.5,1.),(1.,0.)])),
+                    "z" => path_similarity(path, &sample_by_distance(&[(0.,0.),(1.,0.),(0.,1.),(1.,1.)])),
+                    "circle" | "o" => circle_score(path),
+                    _ => 0.0,
+                };
+                single.max(path_similarity(&normalized, template))
             } else { continue; };
             if score >= 0.72 && best.map(|(_, s)| score > s).unwrap_or(true) {
                 best = Some((b, score));
@@ -492,6 +508,23 @@ fn path_similarity(a: &[(f32, f32)], b: &[(f32, f32)]) -> f32 {
     }
     let avg = dist / n as f32;
     (1.0 - (avg / 0.8)).clamp(0.0, 1.0)
+}
+
+fn circle_score(path: &[(f32, f32)]) -> f32 {
+    let (Some(&(x,y)), Some(&(end_x,end_y))) = (path.first(), path.last()) else {
+        return 0.0;
+    };
+    if (end_x-x).hypot(end_y-y) > 0.25 { return 0.0; }
+    let start = (y-0.5).atan2(x-0.5);
+    let mut best = 0.0_f32;
+    for direction in [-1.0, 1.0] {
+        let circle: Vec<_> = (0..path.len()).map(|i| {
+            let angle = start + direction * std::f32::consts::TAU * i as f32 / (path.len()-1) as f32;
+            (0.5 + 0.5 * angle.cos(), 0.5 + 0.5 * angle.sin())
+        }).collect();
+        best = best.max(path_similarity(path, &circle));
+    }
+    best
 }
 
 fn builtin_template(id: &str) -> Option<&'static [(f32, f32)]> {

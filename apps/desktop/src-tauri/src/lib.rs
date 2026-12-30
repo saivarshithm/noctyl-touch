@@ -772,13 +772,10 @@ fn config_update(patch: ConfigPatch, state: State<'_, AppState>) -> Result<AppCo
 #[tauri::command]
 fn config_export(path: Option<String>, state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
     let inner = state.inner.lock().expect("state mutex poisoned");
-    let target = path.map(PathBuf::from).unwrap_or_else(config_path);
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(&inner.config)
-        .map_err(|e| ApiError::validation(&format!("export failed: {e}")))?;
-    std::fs::write(&target, json)?;
+    let target = path.map(PathBuf::from).unwrap_or_else(|| {
+        config_path().with_file_name(format!("noctyl-export-{}.json", now_ms()))
+    });
+    write_json(&target, &inner.config)?;
     Ok(serde_json::json!({ "path": target.to_string_lossy() }))
 }
 
